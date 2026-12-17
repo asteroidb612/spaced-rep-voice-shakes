@@ -36,7 +36,7 @@
   <h2>1. Load a script</h2>
   <p><small>Paste a scene or whole play. Each speech should start with a speaker name followed by a period, like <code>Banq. Text of the line…</code> or a name on its own line. Stage directions are skipped. Everything stays in your browser.</small></p>
   <textarea id="script" placeholder="Paste script text here"></textarea>
-  <p><small>…or load a text file:</small> <input type="file" id="file" accept=".txt,.text"></p>
+  <p><small>…or load a .txt or .docx file (a "cue script" with ——— cue lines works too):</small> <input type="file" id="file" accept=".txt,.text,.docx"></p>
   <label>Character to practice
     <input id="who" value="Banquo" list="speakers">
     <datalist id="speakers"></datalist>
@@ -91,7 +91,32 @@ function parse(text) {
 const norm = s => s.toLowerCase().replace(/[^a-z]/g,'');
 function same(a, b) { a=norm(a); b=norm(b); return a && b && (a===b || b.startsWith(a) || a.startsWith(b)); }
 
+// Cue-script format: "——— tail of previous speech" followed by the lines to learn
+function parseCue(text) {
+  const cards = []; let heading = '', note = '', cur = null;
+  for (const raw of text.replace(/&#39;/g,"'").replace(/&amp;/g,'&').split('\n')) {
+    const l = raw.trim(); if (!l) continue;
+    if (/^Act \d+, Scene \d+/i.test(l)) { heading = l; cur = null; note = ''; continue; }
+    if (/^\[.*\]$/.test(l)) { note = (note ? note + ' ' : '') + l; cur = null; continue; }
+    if (l.startsWith('———')) {
+      cur = {cue: '… ' + l.replace(/^—+\s*/, ''), heading, note, text: []}; note = '';
+      cards.push(cur); continue;
+    }
+    if (cur) cur.text.push(l);
+  }
+  return cards.filter(c => c.text.length);
+}
+
 function build() {
+  if (/^———/m.test($('script').value)) {
+    const cc = parseCue($('script').value);
+    state.cards = cc.map((c,i) => {
+      const line = c.text.join('\n'), id = norm(line).slice(0,60) + ':' + i;
+      return state.cards.find(o => o.id === id) || {id,
+        cue: [c.heading, c.note, c.cue].filter(Boolean).join('\n'), line, ef:2.5, reps:0, interval:0, due:0};
+    });
+    save(); $('msg').textContent = `${state.cards.length} cards from cue script.`; next(); return;
+  }
   const sp = parse($('script').value);
   const names = [...new Set(sp.map(s=>s.who))];
   $('speakers').innerHTML = names.map(n=>`<option value="${n}">`).join('');
@@ -151,7 +176,30 @@ $('grades').onclick = e => {
   grade(current, +g); save(); next();
 };
 $('reset').onclick = () => { if (confirm('Delete all cards and progress?')) { state = {cards:[]}; save(); next(); $('msg').textContent=''; } };
-$('file').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(t => $('script').value = t); };
+async function docxText(buf) {   // minimal in-browser .docx reader
+  const v = new DataView(buf), u8 = new Uint8Array(buf);
+  let e = u8.length - 22; while (v.getUint32(e, true) !== 0x06054b50) e--;
+  let p = v.getUint32(e + 16, true);
+  for (let n = v.getUint16(e + 10, true); n--;) {
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true),
+      nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true),
+      off = v.getUint32(p + 42, true), name = new TextDecoder().decode(u8.slice(p + 46, p + 46 + nl));
+    p += 46 + nl + xl + cl;
+    if (name !== 'word/document.xml') continue;
+    const ds = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+    let data = u8.slice(ds, ds + csize);
+    if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    const xml = new TextDecoder().decode(data);
+    return (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).map(q =>
+      (q.match(/<w:t[^>]*>[^<]*<\/w:t>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join('')
+        .replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'")).join('\n');
+  }
+  return '';
+}
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('script').value = /\.docx$/i.test(f.name) ? await docxText(await f.arrayBuffer()) : await f.text();
+};
 next();
 </script>
 </body>

@@ -1,20 +1,158 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Spaced Rep Voice Shakes</title>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f1ea; color: #222; text-align: center; }
-    main { padding: 2rem; max-width: 32rem; }
-    h1 { font-size: 2.2rem; margin-bottom: .5rem; }
-    p { font-size: 1.1rem; line-height: 1.5; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Line Practice – Spaced Repetition</title>
+<style>
+  :root { --bg:#f4f1ea; --card:#fff; --ink:#222; --mut:#777; --acc:#7a2e2e; }
+  * { box-sizing: border-box; }
+  body { font-family: Georgia, serif; margin:0; background:var(--bg); color:var(--ink); }
+  header { padding:1rem; text-align:center; }
+  h1 { margin:.2rem 0; font-size:1.5rem; }
+  main { max-width:40rem; margin:0 auto; padding:0 1rem 3rem; }
+  .card { background:var(--card); border-radius:12px; padding:1.2rem; margin:1rem 0; box-shadow:0 1px 4px #0002; }
+  .cue { color:var(--mut); font-style:italic; white-space:pre-wrap; }
+  .line { font-size:1.2rem; white-space:pre-wrap; margin-top:.8rem; }
+  textarea, input, select { width:100%; font:inherit; padding:.6rem; border:1px solid #ccc; border-radius:8px; }
+  textarea { min-height:9rem; }
+  button { font:inherit; padding:.7rem 1rem; border:0; border-radius:8px; background:var(--acc); color:#fff; margin:.3rem .3rem .3rem 0; }
+  button.alt { background:#555; }
+  .row { display:flex; gap:.5rem; flex-wrap:wrap; }
+  .row button { flex:1; }
+  .stats { color:var(--mut); font-size:.9rem; text-align:center; }
+  .hidden { display:none; }
+  small { color:var(--mut); }
+</style>
 </head>
 <body>
-  <main>
-    <h1>Spaced Rep Voice Shakes</h1>
-    <p>Hello, world! This site is live.</p>
-  </main>
+<header>
+  <h1>Line Practice</h1>
+  <div class="stats" id="stats"></div>
+</header>
+<main>
+
+<section class="card" id="setup">
+  <h2>1. Load a script</h2>
+  <p><small>Paste a scene or whole play. Each speech should start with a speaker name followed by a period, like <code>Banq. Text of the line…</code> or a name on its own line. Stage directions are skipped. Everything stays in your browser.</small></p>
+  <textarea id="script" placeholder="Paste script text here"></textarea>
+  <p><small>…or load a text file:</small> <input type="file" id="file" accept=".txt,.text"></p>
+  <label>Character to practice
+    <input id="who" value="Banquo" list="speakers">
+    <datalist id="speakers"></datalist>
+  </label>
+  <p><button id="build">Build cards</button>
+  <button class="alt" id="reset">Clear all progress</button></p>
+  <div id="msg"></div>
+</section>
+
+<section class="card hidden" id="study">
+  <div class="cue" id="cue"></div>
+  <div id="attempt-wrap"><textarea id="attempt" placeholder="Type your line from memory (optional)"></textarea></div>
+  <div class="line hidden" id="line"></div>
+  <p><button id="show">Show line</button></p>
+  <div class="row hidden" id="grades">
+    <button data-g="0" class="alt">Again</button>
+    <button data-g="3">Hard</button>
+    <button data-g="4">Good</button>
+    <button data-g="5">Easy</button>
+  </div>
+</section>
+<p class="stats hidden" id="done">All caught up. Come back later for more reviews.</p>
+</main>
+
+<script>
+const KEY = 'linepractice.v1';
+const $ = id => document.getElementById(id);
+let state = JSON.parse(localStorage.getItem(KEY) || '{"cards":[]}');
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const DAY = 864e5;
+
+// ---- Split script into speeches ----
+function parse(text) {
+  const lines = text.replace(/\r/g,'').split('\n');
+  const speeches = [];
+  let cur = null;
+  const startRe = /^\s*([A-Z][A-Za-z'’\- ]{1,30}?)[.:]\s+(\S.*)$/;   // "Banq. text"
+  const nameOnly = /^\s*([A-Z][A-Z'’\- ]{1,30})[.:]?\s*$/;           // "BANQUO"
+  for (const raw of lines) {
+    const l = raw.trim();
+    if (!l) continue;
+    if (/^\[.*\]$|^\(.*\)$|^(Enter|Exit|Exeunt|Alarum|Flourish|Scene|Act)\b/i.test(l)) { cur = null; continue; }
+    let m;
+    if ((m = l.match(nameOnly))) { cur = {who:m[1].trim(), text:[]}; speeches.push(cur); continue; }
+    if ((m = l.match(startRe)) && m[1].split(' ').length <= 3) {
+      cur = {who:m[1].trim(), text:[m[2]]}; speeches.push(cur); continue;
+    }
+    if (cur) cur.text.push(l);
+  }
+  return speeches.map(s => ({who:s.who, text:s.text.join('\n')}));
+}
+const norm = s => s.toLowerCase().replace(/[^a-z]/g,'');
+function same(a, b) { a=norm(a); b=norm(b); return a && b && (a===b || b.startsWith(a) || a.startsWith(b)); }
+
+function build() {
+  const sp = parse($('script').value);
+  const names = [...new Set(sp.map(s=>s.who))];
+  $('speakers').innerHTML = names.map(n=>`<option value="${n}">`).join('');
+  const who = $('who').value.trim();
+  if (!sp.length) { $('msg').textContent = 'No speeches found. Check the format.'; return; }
+  const cards = [];
+  sp.forEach((s,i) => {
+    if (!same(s.who, who)) return;
+    const prev = sp[i-1];
+    const id = norm(s.text).slice(0,60) + ':' + i;
+    const old = state.cards.find(c => c.id === id);
+    cards.push(old || {id, cue: prev ? prev.who.toUpperCase()+': '+prev.text : '(Your entrance)', line: s.text,
+      ef:2.5, reps:0, interval:0, due:0});
+  });
+  if (!cards.length) { $('msg').textContent = `No lines for "${who}". Speakers found: ${names.join(', ')}`; return; }
+  state.cards = cards; save();
+  $('msg').textContent = `${cards.length} cards for ${who}.`;
+  next();
+}
+
+// ---- SM-2 scheduling ----
+function grade(card, q) {
+  if (q < 3) { card.reps = 0; card.interval = 0; card.due = Date.now() + 60e3; }
+  else {
+    card.reps++;
+    card.interval = card.reps===1 ? 1 : card.reps===2 ? 3 : Math.round(card.interval * card.ef);
+    card.due = Date.now() + card.interval * DAY;
+  }
+  card.ef = Math.max(1.3, card.ef + 0.1 - (5-q)*(0.08+(5-q)*0.02));
+}
+
+let current = null;
+function next() {
+  const now = Date.now();
+  const due = state.cards.filter(c => c.due <= now).sort((a,b)=>a.due-b.due);
+  $('stats').textContent = state.cards.length ? `${due.length} due · ${state.cards.length} cards` : '';
+  $('line').classList.add('hidden'); $('grades').classList.add('hidden');
+  $('show').classList.remove('hidden'); $('attempt').value = '';
+  if (!due.length) {
+    $('study').classList.add('hidden');
+    $('done').classList.toggle('hidden', !state.cards.length);
+    return;
+  }
+  $('done').classList.add('hidden'); $('study').classList.remove('hidden');
+  current = due[0];
+  $('cue').textContent = current.cue;
+}
+
+$('build').onclick = build;
+$('show').onclick = () => {
+  $('line').textContent = current.line;
+  $('line').classList.remove('hidden'); $('grades').classList.remove('hidden');
+  $('show').classList.add('hidden');
+};
+$('grades').onclick = e => {
+  const g = e.target.dataset.g; if (g === undefined) return;
+  grade(current, +g); save(); next();
+};
+$('reset').onclick = () => { if (confirm('Delete all cards and progress?')) { state = {cards:[]}; save(); next(); $('msg').textContent=''; } };
+$('file').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(t => $('script').value = t); };
+next();
+</script>
 </body>
 </html>

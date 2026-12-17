@@ -3,203 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Line Practice – Spaced Repetition</title>
+<title>Banquo</title>
 <style>
-  :root { --bg:#f4f1ea; --card:#fff; --ink:#222; --mut:#777; --acc:#7a2e2e; }
-  * { box-sizing: border-box; }
-  body { font-family: Georgia, serif; margin:0; background:var(--bg); color:var(--ink); }
-  header { padding:1rem; text-align:center; }
-  h1 { margin:.2rem 0; font-size:1.5rem; }
-  main { max-width:40rem; margin:0 auto; padding:0 1rem 3rem; }
-  .card { background:var(--card); border-radius:12px; padding:1.2rem; margin:1rem 0; box-shadow:0 1px 4px #0002; }
-  .cue { color:var(--mut); font-style:italic; white-space:pre-wrap; }
-  .line { font-size:1.2rem; white-space:pre-wrap; margin-top:.8rem; }
-  textarea, input, select { width:100%; font:inherit; padding:.6rem; border:1px solid #ccc; border-radius:8px; }
-  textarea { min-height:9rem; }
-  button { font:inherit; padding:.7rem 1rem; border:0; border-radius:8px; background:var(--acc); color:#fff; margin:.3rem .3rem .3rem 0; }
-  button.alt { background:#555; }
-  .row { display:flex; gap:.5rem; flex-wrap:wrap; }
-  .row button { flex:1; }
-  .stats { color:var(--mut); font-size:.9rem; text-align:center; }
-  .hidden { display:none; }
-  small { color:var(--mut); }
+  body { font-family: Georgia, serif; margin:0; background:#f4f1ea; color:#222; }
+  main { max-width:36rem; margin:0 auto; padding:1.5rem 1rem 3rem; }
+  #stats { text-align:center; color:#777; font-size:.9rem; margin-bottom:1rem; }
+  #cue, #line { white-space:pre-wrap; }
+  #cue { color:#777; font-style:italic; }
+  #line { font-size:1.2rem; margin-top:1rem; }
+  button { font:inherit; padding:.8rem 1rem; border:0; border-radius:8px; background:#7a2e2e; color:#fff; margin:1rem .3rem 0 0; }
+  .row { display:flex; gap:.4rem; } .row button { flex:1; margin:1rem 0 0; }
+  .alt { background:#555; } .hidden { display:none; }
+  #reset { background:none; color:#999; font-size:.8rem; display:block; margin:3rem auto 0; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Line Practice</h1>
-  <div class="stats" id="stats"></div>
-</header>
 <main>
-
-<section class="card" id="setup">
-  <h2>1. Load a script</h2>
-  <p><small>Paste a scene or whole play. Each speech should start with a speaker name followed by a period, like <code>Banq. Text of the line…</code> or a name on its own line. Stage directions are skipped. Everything stays in your browser.</small></p>
-  <textarea id="script" placeholder="Paste script text here"></textarea>
-  <p><small>…or load a .txt or .docx file (a "cue script" with ——— cue lines works too):</small> <input type="file" id="file" accept=".txt,.text,.docx"></p>
-  <label>Character to practice
-    <input id="who" value="Banquo" list="speakers">
-    <datalist id="speakers"></datalist>
-  </label>
-  <p><button id="build">Build cards</button>
-  <button class="alt" id="reset">Clear all progress</button></p>
-  <div id="msg"></div>
-</section>
-
-<section class="card hidden" id="study">
-  <div class="cue" id="cue"></div>
-  <div id="attempt-wrap"><textarea id="attempt" placeholder="Type your line from memory (optional)"></textarea></div>
-  <div class="line hidden" id="line"></div>
-  <p><button id="show">Show line</button></p>
-  <div class="row hidden" id="grades">
-    <button data-g="0" class="alt">Again</button>
-    <button data-g="3">Hard</button>
-    <button data-g="4">Good</button>
-    <button data-g="5">Easy</button>
+  <div id="stats"></div>
+  <div id="study">
+    <div id="cue"></div>
+    <div id="line" class="hidden"></div>
+    <button id="show">Show</button>
+    <div class="row hidden" id="grades">
+      <button data-g="0" class="alt">Again</button><button data-g="3">Hard</button>
+      <button data-g="4">Good</button><button data-g="5">Easy</button>
+    </div>
   </div>
-</section>
-<p class="stats hidden" id="done">All caught up. Come back later for more reviews.</p>
+  <div id="done" class="hidden" style="text-align:center;color:#777">All caught up. Come back later.</div>
+  <button id="reset">Reset progress</button>
 </main>
-
 <script>
-const KEY = 'linepractice.v1';
-const $ = id => document.getElementById(id);
-let state = JSON.parse(localStorage.getItem(KEY) || '{"cards":[]}');
-const save = () => localStorage.setItem(KEY, JSON.stringify(state));
-const DAY = 864e5;
-
-// ---- Split script into speeches ----
-function parse(text) {
-  const lines = text.replace(/\r/g,'').split('\n');
-  const speeches = [];
-  let cur = null;
-  const startRe = /^\s*([A-Z][A-Za-z'’\- ]{1,30}?)[.:]\s+(\S.*)$/;   // "Banq. text"
-  const nameOnly = /^\s*([A-Z][A-Z'’\- ]{1,30})[.:]?\s*$/;           // "BANQUO"
-  for (const raw of lines) {
-    const l = raw.trim();
-    if (!l) continue;
-    if (/^\[.*\]$|^\(.*\)$|^(Enter|Exit|Exeunt|Alarum|Flourish|Scene|Act)\b/i.test(l)) { cur = null; continue; }
-    let m;
-    if ((m = l.match(nameOnly))) { cur = {who:m[1].trim(), text:[]}; speeches.push(cur); continue; }
-    if ((m = l.match(startRe)) && m[1].split(' ').length <= 3) {
-      cur = {who:m[1].trim(), text:[m[2]]}; speeches.push(cur); continue;
-    }
-    if (cur) cur.text.push(l);
-  }
-  return speeches.map(s => ({who:s.who, text:s.text.join('\n')}));
-}
+const LINES = [{"cue": "Act 1, Scene 3\n[Enter MACBETH and BANQUO.]\n… day I have not seen.", "line": "How far is't called to Forres? What are these,\nSo withered, and so wild in their attire,\nThat look not like the Inhabitants o'the Earth,\nAnd yet are on't? Live you, or are you aught\nThat man may question? you seem to understand me,\nBy each at once her choppy finger laying\nUpon her skinny Lips: you should be Women,\nAnd yet your Beards forbid me to interpret\nThat you are so."}, {"cue": "Act 1, Scene 3\n… that shalt be King hereafter.", "line": "Good Sir, why do you start, and seem to fear\nThings that do sound so fair? i'the name of truth\nAre ye fantastical, or that indeed\nWhich outwardly ye show? My Noble Partner\nYou greet with present Grace, and great prediction\nOf Noble having, and of Royal hope,\nThat he seems rapt withal: to me you speak not.\nIf you can look into the Seeds of Time,\nAnd say, which Grain will grow, and which will not,\nSpeak then to me, who neither beg, nor fear\nYour favours, nor your hate."}, {"cue": "Act 1, Scene 3\n[WITCH 1, WITCH 2, WITCH 3 vanish.]\n… Wind. Would they had stayed.", "line": "Were such things here, as we do speak about?\nOr have we eaten on the insane Root,\nThat takes the Reason Prisoner?"}, {"cue": "Act 1, Scene 3\n… Your Children shall be Kings.", "line": "You shall be King."}, {"cue": "Act 1, Scene 3\n… too: went it not so?", "line": "Toth' selfsame tune and words: who's here?"}, {"cue": "Act 1, Scene 3\n… Thane, For it is thine.", "line": "What, can the Devil speak true?"}, {"cue": "Act 1, Scene 3\n… Promised no less to them.", "line": "That trusted home,\nMight yet enkindle you unto the Crown,\nBesides the Thane of Cawdor. But 'tis strange:\nAnd oftentimes, to win us to our harm,\nThe Instruments of Darkness tell us Truths,\nWin us with honest Trifles, to betray's\nIn deepest consequence.\nCousins, a word, I pray you."}, {"cue": "Act 1, Scene 3\n… is, but what is not.", "line": "Look how our Partner's rapt."}, {"cue": "Act 1, Scene 3\n… Crown me, Without my stir.", "line": "New Honours come upon him\nLike our strange Garments, cleave not to their mould,\nBut with the aid of use."}, {"cue": "Act 1, Scene 3\n… runs through the roughest Day.", "line": "Worthy Macbeth, we stay upon your leisure."}, {"cue": "Act 1, Scene 3\n… free Hearts each to other.", "line": "Very gladly."}, {"cue": "Act 1, Scene 4\n[Enter MACBETH, BANQUO, ROSS, and ANGUS.]\n… hold thee to my Heart.", "line": "There if I grow,\nThe Harvest is your own."}, {"cue": "Act 1, Scene 6\n[Hautboys, and Torches. Enter KING, MALCOLM, DONALBAIN, BANQUO, LENNOX, MACDUFF, ROSS, ANGUS, and Attendants.]\n… self Unto our gentle senses.", "line": "This Guest of Summer,\nThe Temple-haunting Martlet does approve,\nBy his loved Mansionry, that the Heaven's breath\nSmells wooingly here: no Jutty frieze,\nButtress, nor Coign of Vantage, but this Bird\nHath made his pendent Bed, and procreant Cradle,\nWhere they most breed, and haunt: I have observed\nThe air is delicate."}, {"cue": "Act 2, Scene 1\n[Enter BANQUO, and FLEANCE, with a Torch before him.]\n… have not heard the Clock.", "line": "And she goes down at Twelve."}, {"cue": "Act 2, Scene 1\n… I take't, 'tis later, Sir.", "line": "Hold, take my Sword: There's Husbandry in Heaven,\nTheir Candles are all out: take thee that too.\nA heavy Summons lies like Lead upon me,\nAnd yet I would not sleep: Merciful Powers,\nrestrain in me the cursed thoughts / That Nature\ngives way to in repose."}, {"cue": "Act 2, Scene 1\n[Enter MACBETH, and a SERVANT with a Torch.]\n… A Friend.", "line": "What Sir, not yet at rest? the King's a bed.\nHe hath been in unusual Pleasure,\nAnd sent forth great Largess to your Offices.\nThis Diamond he greets your Wife withal,\nBy the name of most kind Hostess, / And shut up\nin measureless content."}, {"cue": "Act 2, Scene 1\n… else should free have wrought.", "line": "All's well.\nI dreamt last Night of the three weird Sisters:\nTo you they have showed some truth."}, {"cue": "Act 2, Scene 1\n… you would grant the time.", "line": "At your kind'st leisure."}, {"cue": "Act 2, Scene 1\n… shall make Honour for you.", "line": "So I lose none,\nIn seeking to augment it, but still keep\nMy Bosom franchised, and Allegiance clear,\nI shall be counselled."}, {"cue": "Act 2, Scene 1\n… Good repose the while.", "line": "Thanks Sir: the like to you."}, {"cue": "Act 2, Scene 3\n[Enter BANQUO.]\n… alas: What, in our House?", "line": "Too cruel, any where.\nDear Duff, I prithee contradict thy self,\nAnd say, it is not so."}, {"cue": "Act 2, Scene 3\n… Upon the foot of Motion.", "line": "Look to the Lady:\nAnd when we have our naked Frailties hid,\nThat suffer in exposure; let us meet,\nAnd question this most bloody piece of work,\nTo know it further. Fears and scruples shake us:\nIn the great Hand of God I stand, and thence,\nAgainst the undivulged pretence, I fight\nOf Treasonous Malice."}, {"cue": "Act 2, Scene 3\n… And so do I.", "line": "So all."}, {"cue": "Act 2, Scene 3\n… And meet i'the Hall together.", "line": "Well contented."}, {"cue": "Act 3, Scene 1\n[Enter BANQUO.]\n… And I'll request your presence.", "line": "Let your Highness\nCommand upon me, to the which my duties\nAre with a most indissoluble tie\nFor ever knit."}, {"cue": "Act 3, Scene 1\n… Ride you this afternoon?", "line": "I, my good Lord."}, {"cue": "Act 3, Scene 1\n… morrow. Is't far you ride?", "line": "As far, my Lord, as will fill up the time\n'Twixt this, and Supper. Go not my Horse the better,\nI must become a borrower of the Night,\nFor a dark hour, or twain."}, {"cue": "Act 3, Scene 1\n… Fail not our Feast.", "line": "My Lord, I will not."}, {"cue": "Act 3, Scene 1\n… Night. Goes Fleance with you?", "line": "I, my good Lord: our time does call upon's."}, {"cue": "Act 3, Scene 3\n[Enter BANQUO and FLEANCE, with a Torch.]\n… Stand to't.", "line": "It will be Rain to Night."}, {"cue": "Act 3, Scene 3\n… Let it come down.", "line": "O, Treachery!\nFly good Fleance, fly, fly, fly,\nThou mayst revenge. O Slave!"}];
+const KEY = 'banquo.v1', DAY = 864e5, $ = id => document.getElementById(id);
 const norm = s => s.toLowerCase().replace(/[^a-z]/g,'');
-function same(a, b) { a=norm(a); b=norm(b); return a && b && (a===b || b.startsWith(a) || a.startsWith(b)); }
-
-// Cue-script format: "——— tail of previous speech" followed by the lines to learn
-function parseCue(text) {
-  const cards = []; let heading = '', note = '', cur = null;
-  for (const raw of text.replace(/&#39;/g,"'").replace(/&amp;/g,'&').split('\n')) {
-    const l = raw.trim(); if (!l) continue;
-    if (/^Act \d+, Scene \d+/i.test(l)) { heading = l; cur = null; note = ''; continue; }
-    if (/^\[.*\]$/.test(l)) { note = (note ? note + ' ' : '') + l; cur = null; continue; }
-    if (l.startsWith('———')) {
-      cur = {cue: '… ' + l.replace(/^—+\s*/, ''), heading, note, text: []}; note = '';
-      cards.push(cur); continue;
-    }
-    if (cur) cur.text.push(l);
-  }
-  return cards.filter(c => c.text.length);
+const ids = LINES.map((c,i) => norm(c.line).slice(0,60) + ':' + i);
+let prog = JSON.parse(localStorage.getItem(KEY) || '{}');
+const save = () => localStorage.setItem(KEY, JSON.stringify(prog));
+const get = i => prog[ids[i]] || (prog[ids[i]] = {ef:2.5, reps:0, interval:0, due:0});
+let cur = -1;
+function grade(c, q) {
+  if (q < 3) { c.reps = 0; c.interval = 0; c.due = Date.now() + 60e3; }
+  else { c.reps++; c.interval = c.reps===1 ? 1 : c.reps===2 ? 3 : Math.round(c.interval*c.ef); c.due = Date.now() + c.interval*DAY; }
+  c.ef = Math.max(1.3, c.ef + 0.1 - (5-q)*(0.08+(5-q)*0.02));
 }
-
-function build() {
-  if (/^———/m.test($('script').value)) {
-    const cc = parseCue($('script').value);
-    state.cards = cc.map((c,i) => {
-      const line = c.text.join('\n'), id = norm(line).slice(0,60) + ':' + i;
-      return state.cards.find(o => o.id === id) || {id,
-        cue: [c.heading, c.note, c.cue].filter(Boolean).join('\n'), line, ef:2.5, reps:0, interval:0, due:0};
-    });
-    save(); $('msg').textContent = `${state.cards.length} cards from cue script.`; next(); return;
-  }
-  const sp = parse($('script').value);
-  const names = [...new Set(sp.map(s=>s.who))];
-  $('speakers').innerHTML = names.map(n=>`<option value="${n}">`).join('');
-  const who = $('who').value.trim();
-  if (!sp.length) { $('msg').textContent = 'No speeches found. Check the format.'; return; }
-  const cards = [];
-  sp.forEach((s,i) => {
-    if (!same(s.who, who)) return;
-    const prev = sp[i-1];
-    const id = norm(s.text).slice(0,60) + ':' + i;
-    const old = state.cards.find(c => c.id === id);
-    cards.push(old || {id, cue: prev ? prev.who.toUpperCase()+': '+prev.text : '(Your entrance)', line: s.text,
-      ef:2.5, reps:0, interval:0, due:0});
-  });
-  if (!cards.length) { $('msg').textContent = `No lines for "${who}". Speakers found: ${names.join(', ')}`; return; }
-  state.cards = cards; save();
-  $('msg').textContent = `${cards.length} cards for ${who}.`;
-  next();
-}
-
-// ---- SM-2 scheduling ----
-function grade(card, q) {
-  if (q < 3) { card.reps = 0; card.interval = 0; card.due = Date.now() + 60e3; }
-  else {
-    card.reps++;
-    card.interval = card.reps===1 ? 1 : card.reps===2 ? 3 : Math.round(card.interval * card.ef);
-    card.due = Date.now() + card.interval * DAY;
-  }
-  card.ef = Math.max(1.3, card.ef + 0.1 - (5-q)*(0.08+(5-q)*0.02));
-}
-
-let current = null;
 function next() {
   const now = Date.now();
-  const due = state.cards.filter(c => c.due <= now).sort((a,b)=>a.due-b.due);
-  $('stats').textContent = state.cards.length ? `${due.length} due · ${state.cards.length} cards` : '';
-  $('line').classList.add('hidden'); $('grades').classList.add('hidden');
-  $('show').classList.remove('hidden'); $('attempt').value = '';
-  if (!due.length) {
-    $('study').classList.add('hidden');
-    $('done').classList.toggle('hidden', !state.cards.length);
-    return;
-  }
-  $('done').classList.add('hidden'); $('study').classList.remove('hidden');
-  current = due[0];
-  $('cue').textContent = current.cue;
+  const due = LINES.map((_,i)=>i).filter(i => get(i).due <= now).sort((a,b)=>get(a).due-get(b).due);
+  $('stats').textContent = due.length + ' due';
+  $('line').classList.add('hidden'); $('grades').classList.add('hidden'); $('show').classList.remove('hidden');
+  $('study').classList.toggle('hidden', !due.length); $('done').classList.toggle('hidden', !!due.length);
+  if (!due.length) return;
+  cur = due[0]; $('cue').textContent = LINES[cur].cue;
 }
-
-$('build').onclick = build;
-$('show').onclick = () => {
-  $('line').textContent = current.line;
-  $('line').classList.remove('hidden'); $('grades').classList.remove('hidden');
-  $('show').classList.add('hidden');
-};
-$('grades').onclick = e => {
-  const g = e.target.dataset.g; if (g === undefined) return;
-  grade(current, +g); save(); next();
-};
-$('reset').onclick = () => { if (confirm('Delete all cards and progress?')) { state = {cards:[]}; save(); next(); $('msg').textContent=''; } };
-async function docxText(buf) {   // minimal in-browser .docx reader
-  const v = new DataView(buf), u8 = new Uint8Array(buf);
-  let e = u8.length - 22; while (v.getUint32(e, true) !== 0x06054b50) e--;
-  let p = v.getUint32(e + 16, true);
-  for (let n = v.getUint16(e + 10, true); n--;) {
-    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true),
-      nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true),
-      off = v.getUint32(p + 42, true), name = new TextDecoder().decode(u8.slice(p + 46, p + 46 + nl));
-    p += 46 + nl + xl + cl;
-    if (name !== 'word/document.xml') continue;
-    const ds = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
-    let data = u8.slice(ds, ds + csize);
-    if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-    const xml = new TextDecoder().decode(data);
-    return (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).map(q =>
-      (q.match(/<w:t[^>]*>[^<]*<\/w:t>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join('')
-        .replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'")).join('\n');
-  }
-  return '';
-}
-$('file').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  $('script').value = /\.docx$/i.test(f.name) ? await docxText(await f.arrayBuffer()) : await f.text();
-};
+$('show').onclick = () => { $('line').textContent = LINES[cur].line; $('line').classList.remove('hidden'); $('grades').classList.remove('hidden'); $('show').classList.add('hidden'); };
+$('grades').onclick = e => { const g = e.target.dataset.g; if (g === undefined) return; grade(get(cur), +g); save(); next(); };
+$('reset').onclick = () => { if (confirm('Reset progress?')) { prog = {}; save(); next(); } };
 next();
 </script>
 </body>

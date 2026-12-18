@@ -59,19 +59,15 @@ function next(autoplay) {
   cur = due[0]; side = 'c'; $('top').textContent = '🔊';
   if (autoplay) play();
 }
-// How often each character has been picked from the list.
-const PICKS = 'macbeth.picks.v1';
-const picks = () => JSON.parse(localStorage.getItem(PICKS) || '{}');
-// Once the list is taller than the screen, the three most picked go to the top, most picked first.
+// When each character was last opened.
+const OPENED = 'macbeth.opened.v1';
+const opened = () => JSON.parse(localStorage.getItem(OPENED) || '{}');
+// Most recently opened first; the rest stay in parts.json order, which is alphabetical.
 function order() {
-  const list = $('parts'), n = picks();
-  const button = p => list.querySelector(`[data-id="${p.id}"]`);
-  list.append(...parts.map(button));
-  if (list.classList.contains('hidden') || list.scrollHeight <= window.innerHeight) return;
-  const top = parts.filter(p => n[p.id]).sort((a,b) => n[b.id]-n[a.id]).slice(0, 3);
-  list.prepend(...top.map(button));
+  const list = $('parts'), at = opened();
+  const sorted = [...parts].sort((a,b) => (at[b.id]||0) - (at[a.id]||0));
+  list.append(...sorted.map(p => list.querySelector(`[data-id="${p.id}"]`)));
 }
-window.onresize = order;
 // The address after # names the character, so each one can be bookmarked.
 function show(autoplay) {
   stop();
@@ -80,6 +76,7 @@ function show(autoplay) {
   $('practice').classList.toggle('hidden', !part);
   document.title = part ? part.name : 'Macbeth';
   if (!part) return order();
+  localStorage.setItem(OPENED, JSON.stringify({...opened(), [part.id]: Date.now()}));
   key = part.id + '.audio.v2';
   prog = JSON.parse(localStorage.getItem(key) || '{}');
   $('name').textContent = part.name;
@@ -97,12 +94,7 @@ fetch('parts.json').then(r => r.json()).then(list => {
     const b = document.createElement('button');
     b.textContent = p.name;
     b.dataset.id = p.id;
-    b.onclick = () => {
-      const n = picks();
-      n[p.id] = (n[p.id] || 0) + 1;
-      localStorage.setItem(PICKS, JSON.stringify(n));
-      location.hash = p.id;
-    };
+    b.onclick = () => { location.hash = p.id; };
     $('parts').append(b);
   }
   show(false);

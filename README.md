@@ -9,8 +9,8 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
 
 - `index.html` is the whole app. `parts.json` lists the characters and how many cards each has.
 - Pick a character. The address gets `#<part>` (for example `#banquo`), so it can be bookmarked.
-- Picks from the list are counted in `localStorage` (`macbeth.picks.v1`). Once the list is taller
-  than the screen, the three most picked characters are shown first.
+- The list shows the most recently opened character first, then the unopened ones alphabetically.
+  Open times are kept in `localStorage` (`macbeth.opened.v1`).
 - Each card has a **cue** clip (the end of the previous speech) and a **line** clip (your lines):
   `audio/<part>/<n>c.mp3` and `audio/<part>/<n>l.mp3`. A speech with no cue (it opens a scene or
   follows an entrance) has a two-note chime for its cue.

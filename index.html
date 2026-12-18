@@ -3,10 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Banquo</title>
+<title>Macbeth</title>
 <style>
   html, body { height:100%; margin:0; }
   body { background:#f4f1ea; display:flex; flex-direction:column; font-family:system-ui,sans-serif; -webkit-tap-highlight-color:transparent; user-select:none; }
+  button { font-family:inherit; cursor:pointer; }
+  #parts { margin:0; padding:.75rem; display:grid; grid-template-columns:repeat(auto-fill,minmax(10rem,1fr)); gap:.5rem; }
+  #parts button { border:0; border-radius:.5rem; padding:1rem .5rem; font-size:1.1rem; color:#fff; background:#7a2e2e; }
+  #practice { flex:1; display:flex; flex-direction:column; }
+  #bar { display:flex; align-items:center; gap:.75rem; padding:.5rem; color:#7a2e2e; }
+  #back { border:0; background:none; font-size:2rem; color:inherit; padding:0 .75rem; }
   #top { flex:1; display:grid; place-items:center; font-size:4rem; color:#7a2e2e55; }
   #bottom { height:40vh; min-height:8rem; display:flex; }
   #bottom button { flex:1; border:0; font-size:2.5rem; color:#fff; border-radius:0; }
@@ -17,21 +23,25 @@
 </style>
 </head>
 <body>
-<div id="top" aria-label="Replay">🔊</div>
-<div id="bottom">
-  <button id="flip" aria-label="Show">▶</button>
-  <button data-g="0" class="hidden" aria-label="Again">↺</button>
-  <button data-g="3" class="hidden" aria-label="Hard">✓</button>
-  <button data-g="4" class="hidden" aria-label="Good">✓✓</button>
-  <button data-g="5" class="hidden" aria-label="Easy">★</button>
-</div>
+<nav id="parts" class="hidden" aria-label="Characters"></nav>
+<main id="practice" class="hidden">
+  <div id="bar"><button id="back" aria-label="Characters">←</button><span id="name"></span></div>
+  <div id="top" aria-label="Replay">🔊</div>
+  <div id="bottom">
+    <button id="flip" aria-label="Show">▶</button>
+    <button data-g="0" class="hidden" aria-label="Again">↺</button>
+    <button data-g="3" class="hidden" aria-label="Hard">✓</button>
+    <button data-g="4" class="hidden" aria-label="Good">✓✓</button>
+    <button data-g="5" class="hidden" aria-label="Easy">★</button>
+  </div>
+</main>
 <script>
-const N = 31, KEY = 'banquo.audio.v1', DAY = 864e5, $ = id => document.getElementById(id);
-let prog = JSON.parse(localStorage.getItem(KEY) || '{}');
-const save = () => localStorage.setItem(KEY, JSON.stringify(prog));
+const DAY = 864e5, $ = id => document.getElementById(id);
+let parts = [], part = null, key = '', prog = {}, cur = -1, side = 'c', audio = new Audio();
+const save = () => localStorage.setItem(key, JSON.stringify(prog));
 const get = i => prog[i] || (prog[i] = {ef:2.5, reps:0, interval:0, due:0});
-let cur = -1, side = 'c', audio = new Audio();
-const play = () => { audio.pause(); audio = new Audio(`audio/${cur}${side}.mp3`); audio.play().catch(()=>{}); };
+const stop = () => audio.pause();
+const play = () => { stop(); audio = new Audio(`audio/${part.id}/${cur}${side}.mp3`); audio.play().catch(()=>{}); };
 function grade(c, q) {
   if (q < 3) { c.reps = 0; c.interval = 0; c.due = Date.now() + 60e3; }
   else { c.reps++; c.interval = c.reps===1 ? 1 : c.reps===2 ? 3 : Math.round(c.interval*c.ef); c.due = Date.now() + c.interval*DAY; }
@@ -40,16 +50,40 @@ function grade(c, q) {
 const btns = () => [...document.querySelectorAll('#bottom [data-g]')];
 function next(autoplay) {
   const now = Date.now();
-  const due = [...Array(N).keys()].filter(i => get(i).due <= now).sort((a,b)=>get(a).due-get(b).due);
+  const due = [...Array(part.n).keys()].filter(i => get(i).due <= now).sort((a,b)=>get(a).due-get(b).due);
   btns().forEach(b => b.classList.add('hidden')); $('flip').classList.remove('hidden');
-  if (!due.length) { $('flip').classList.add('hidden'); $('top').textContent = '✓'; return; }
+  if (!due.length) { cur = -1; stop(); $('flip').classList.add('hidden'); $('top').textContent = '✓'; return; }
   cur = due[0]; side = 'c'; $('top').textContent = '🔊';
   if (autoplay) play();
+}
+// The address after # names the character, so each one can be bookmarked.
+function show(autoplay) {
+  stop();
+  part = parts.find(p => p.id === location.hash.slice(1)) || null;
+  $('parts').classList.toggle('hidden', !!part);
+  $('practice').classList.toggle('hidden', !part);
+  document.title = part ? part.name : 'Macbeth';
+  if (!part) return;
+  key = part.id + '.audio.v2';
+  prog = JSON.parse(localStorage.getItem(key) || '{}');
+  $('name').textContent = part.name;
+  next(autoplay);
 }
 $('flip').onclick = () => { side = 'l'; $('flip').classList.add('hidden'); btns().forEach(b => b.classList.remove('hidden')); play(); };
 $('top').onclick = () => { if (cur >= 0) play(); };
 $('bottom').onclick = e => { const g = e.target.dataset.g; if (g === undefined) return; grade(get(cur), +g); save(); next(true); };
-next(false);
+$('back').onclick = () => { location.hash = ''; };
+window.onhashchange = () => show(true);
+fetch('parts.json').then(r => r.json()).then(list => {
+  parts = list;
+  for (const p of parts) {
+    const b = document.createElement('button');
+    b.textContent = p.name;
+    b.onclick = () => { location.hash = p.id; };
+    $('parts').append(b);
+  }
+  show(false);
+});
 </script>
 </body>
 </html>

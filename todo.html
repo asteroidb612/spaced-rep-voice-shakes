@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macbeth: to-do</title>
+<style>
+  body { margin:0 auto; max-width:40rem; padding:1rem; background:#f4f1ea; color:#222; font-family:system-ui,sans-serif; line-height:1.4; }
+  a { color:#7a2e2e; }
+  h1 { font-size:1.4rem; } h2 { font-size:1.1rem; margin-top:2rem; }
+  .card { background:#fff; border-left:.4rem solid #7a2e2e; border-radius:.4rem; padding:.6rem .8rem; margin:.5rem 0; }
+  .card.p2 { border-color:#8a6a2a; } .card.p3, .card.p4 { border-color:#999; }
+  .card.done { opacity:.55; }
+  .card small { display:block; color:#666; }
+  .arrow { text-align:center; color:#7a2e2e; font-size:1.5rem; line-height:1; }
+  .chain { margin-bottom:1.5rem; }
+</style>
+</head>
+<body>
+<a href="./">← Practice</a>
+<h1>What is left to do</h1>
+<p id="summary"></p>
+<div id="chains"></div>
+<div id="rest"></div>
+<div id="done"></div>
+<script>
+const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text || ''; if (cls) e.className = cls; return e; };
+fetch('todo.json', {cache:'no-cache'}).then(r => r.json()).then(({updated, issues}) => {
+  const byId = Object.fromEntries(issues.map(i => [i.id, i]));
+  const open = issues.filter(i => i.status !== 'closed');
+  const waits = i => i.after.filter(id => byId[id] && byId[id].status !== 'closed');
+  const card = i => {
+    const d = el('div', '', `card p${i.priority}` + (i.status === 'closed' ? ' done' : ''));
+    d.append(el('strong', i.title));
+    const after = waits(i).map(id => byId[id].title);
+    d.append(el('small', [`P${i.priority}`, i.status.replace('_', ' '), after.length && 'after: ' + after.join('; ')].filter(Boolean).join(' · ')));
+    if (i.detail) d.append(el('div', i.detail));
+    return d;
+  };
+  const blocked = open.filter(i => waits(i).length).length;
+  document.getElementById('summary').textContent =
+    `${open.length} open: ${open.length - blocked} can start now, ${blocked} waiting on something else. ` +
+    `P0 is most urgent. Snapshot from ${updated}.`;
+
+  // Group the to-dos that are joined by arrows, then list each group from first to last.
+  const group = {};
+  const root = id => group[id] === id ? id : (group[id] = root(group[id]));
+  open.forEach(i => group[i.id] = i.id);
+  open.forEach(i => waits(i).forEach(id => group[root(i.id)] = root(id)));
+  const groups = {};
+  open.forEach(i => (groups[root(i.id)] ||= []).push(i));
+  const depth = i => 1 + Math.max(-1, ...waits(i).map(id => depth(byId[id])));
+  const chains = Object.values(groups).filter(g => g.length > 1);
+  const single = Object.values(groups).filter(g => g.length === 1).map(g => g[0]);
+  const section = (id, title, nodes) => { if (nodes.length) document.getElementById(id).append(el('h2', title), ...nodes); };
+  section('chains', 'In order', chains.map(g => {
+    const box = el('div', '', 'chain');
+    g.sort((a, b) => depth(a) - depth(b) || a.priority - b.priority).forEach((i, n) => {
+      if (n && depth(i) > depth(g[n-1])) box.append(el('div', '↓', 'arrow'));
+      box.append(card(i));
+    });
+    return box;
+  }));
+  section('rest', 'Any time', single.sort((a, b) => a.priority - b.priority).map(card));
+  section('done', 'Done', issues.filter(i => i.status === 'closed').map(card));
+});
+</script>
+</body>
+</html>

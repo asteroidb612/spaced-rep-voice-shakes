@@ -20,6 +20,11 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
 - Scheduling is SM-2. Progress lives in the browser's `localStorage`, one key per character
   (`<part>.audio.v2`); there is no server and no reset button by design.
 
+## To-do list
+
+`todo.html` shows what is left to do and what waits on what. It reads `todo.json`, a snapshot of
+the project's beads issues, so it only changes when the snapshot is regenerated and pushed.
+
 ## Where the audio came from
 
 Clips were pre-rendered with Piper (`piper-tts` on PyPI) using the `en_US-ryan-high` voice from

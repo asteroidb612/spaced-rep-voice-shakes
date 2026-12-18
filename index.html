@@ -14,6 +14,7 @@
   #bar { display:flex; align-items:center; gap:.75rem; padding:.5rem; color:#7a2e2e; }
   #back { border:0; background:none; font-size:2rem; color:inherit; padding:0 .75rem; }
   #top { flex:1; display:grid; place-items:center; font-size:4rem; color:#7a2e2e55; }
+  #cue { margin:0 .75rem 1rem; padding:.6rem; border:2px solid #7a2e2e; border-radius:.5rem; background:none; color:#7a2e2e; font-size:2rem; }
   #bottom { height:40vh; min-height:8rem; display:flex; }
   #bottom button { flex:1; border:0; font-size:2.5rem; color:#fff; border-radius:0; }
   #flip { background:#7a2e2e; }
@@ -27,6 +28,7 @@
 <main id="practice" class="hidden">
   <div id="bar"><button id="back" aria-label="Characters">←</button><span id="name"></span></div>
   <div id="top" aria-label="Replay">🔊</div>
+  <button id="cue" aria-label="Replay cue">↻ 🔊</button>
   <div id="bottom">
     <button id="flip" aria-label="Show">▶</button>
     <button data-g="0" class="hidden" aria-label="Again">↺</button>
@@ -41,7 +43,7 @@ let parts = [], part = null, key = '', prog = {}, cur = -1, side = 'c', audio = 
 const save = () => localStorage.setItem(key, JSON.stringify(prog));
 const get = i => prog[i] || (prog[i] = {ef:2.5, reps:0, interval:0, due:0});
 const stop = () => audio.pause();
-const play = () => { stop(); audio = new Audio(`audio/${part.id}/${cur}${side}.mp3`); audio.play().catch(()=>{}); };
+const play = (clip = side) => { stop(); audio = new Audio(`audio/${part.id}/${cur}${clip}.mp3`); audio.play().catch(()=>{}); };
 function grade(c, q) {
   if (q < 3) { c.reps = 0; c.interval = 0; c.due = Date.now() + 60e3; }
   else { c.reps++; c.interval = c.reps===1 ? 1 : c.reps===2 ? 3 : Math.round(c.interval*c.ef); c.due = Date.now() + c.interval*DAY; }
@@ -52,10 +54,24 @@ function next(autoplay) {
   const now = Date.now();
   const due = [...Array(part.n).keys()].filter(i => get(i).due <= now).sort((a,b)=>get(a).due-get(b).due);
   btns().forEach(b => b.classList.add('hidden')); $('flip').classList.remove('hidden');
+  $('cue').classList.toggle('hidden', !due.length);
   if (!due.length) { cur = -1; stop(); $('flip').classList.add('hidden'); $('top').textContent = '✓'; return; }
   cur = due[0]; side = 'c'; $('top').textContent = '🔊';
   if (autoplay) play();
 }
+// How often each character has been picked from the list.
+const PICKS = 'macbeth.picks.v1';
+const picks = () => JSON.parse(localStorage.getItem(PICKS) || '{}');
+// Once the list is taller than the screen, the three most picked go to the top, most picked first.
+function order() {
+  const list = $('parts'), n = picks();
+  const button = p => list.querySelector(`[data-id="${p.id}"]`);
+  list.append(...parts.map(button));
+  if (list.classList.contains('hidden') || list.scrollHeight <= window.innerHeight) return;
+  const top = parts.filter(p => n[p.id]).sort((a,b) => n[b.id]-n[a.id]).slice(0, 3);
+  list.prepend(...top.map(button));
+}
+window.onresize = order;
 // The address after # names the character, so each one can be bookmarked.
 function show(autoplay) {
   stop();
@@ -63,7 +79,7 @@ function show(autoplay) {
   $('parts').classList.toggle('hidden', !!part);
   $('practice').classList.toggle('hidden', !part);
   document.title = part ? part.name : 'Macbeth';
-  if (!part) return;
+  if (!part) return order();
   key = part.id + '.audio.v2';
   prog = JSON.parse(localStorage.getItem(key) || '{}');
   $('name').textContent = part.name;
@@ -71,6 +87,7 @@ function show(autoplay) {
 }
 $('flip').onclick = () => { side = 'l'; $('flip').classList.add('hidden'); btns().forEach(b => b.classList.remove('hidden')); play(); };
 $('top').onclick = () => { if (cur >= 0) play(); };
+$('cue').onclick = () => play('c');
 $('bottom').onclick = e => { const g = e.target.dataset.g; if (g === undefined) return; grade(get(cur), +g); save(); next(true); };
 $('back').onclick = () => { location.hash = ''; };
 window.onhashchange = () => show(true);
@@ -79,7 +96,13 @@ fetch('parts.json').then(r => r.json()).then(list => {
   for (const p of parts) {
     const b = document.createElement('button');
     b.textContent = p.name;
-    b.onclick = () => { location.hash = p.id; };
+    b.dataset.id = p.id;
+    b.onclick = () => {
+      const n = picks();
+      n[p.id] = (n[p.id] || 0) + 1;
+      localStorage.setItem(PICKS, JSON.stringify(n));
+      location.hash = p.id;
+    };
     $('parts').append(b);
   }
   show(false);

@@ -10,6 +10,11 @@
   button { font-family:inherit; cursor:pointer; }
   #parts { margin:0; padding:.75rem; display:grid; grid-template-columns:repeat(auto-fill,minmax(10rem,1fr)); gap:.5rem; }
   #parts button { border:0; border-radius:.5rem; padding:1rem .5rem; font-size:1.1rem; color:#fff; background:#7a2e2e; }
+  .stats { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:.15rem .5rem; font-size:.8rem; }
+  #parts .stats { margin-top:.6rem; padding:0 .4rem; }
+  #bar .stats { margin-left:auto; width:11rem; padding-right:.5rem; }
+  .track { height:.35rem; border-radius:.2rem; background:#0003; overflow:hidden; }
+  .fill { display:block; height:100%; background:currentColor; }
   #links { display:flex; justify-content:center; gap:2rem; padding:1rem; }
   #links a { color:#7a2e2e; }
   #practice { flex:1; display:flex; flex-direction:column; }
@@ -29,7 +34,7 @@
 <nav id="parts" class="hidden" aria-label="Characters"></nav>
 <footer id="links" class="hidden"><a href="memorize.html">Memorizing help</a><a href="todo.html">To-do list</a></footer>
 <main id="practice" class="hidden">
-  <div id="bar"><button id="back" aria-label="Characters">←</button><span id="name"></span></div>
+  <div id="bar"><button id="back" aria-label="Characters">←</button><span id="name"></span><div id="mine" class="stats"></div></div>
   <div id="top" aria-label="Replay">🔊</div>
   <button id="cue" aria-label="Replay cue">↻ 🔊</button>
   <div id="bottom">
@@ -52,9 +57,27 @@ function grade(c, q) {
   else { c.reps++; c.interval = c.reps===1 ? 1 : c.reps===2 ? 3 : Math.round(c.interval*c.ef); c.due = Date.now() + c.interval*DAY; }
   c.ef = Math.max(1.3, c.ef + 0.1 - (5-q)*(0.08+(5-q)*0.02));
 }
+const keyOf = p => p.id + '.audio.v2';
+// Known means the last grade was not Again. The first p.cues cards each have their own cue;
+// p.lines says how many script lines each card covers.
+function progress(p, saved) {
+  const known = i => (saved[i] || {}).reps > 0, sum = list => list.reduce((a, b) => a + b, 0);
+  return [['Cues', p.lines.filter((_, i) => i < p.cues && known(i)).length, p.cues],
+          ['Lines', sum(p.lines.filter((_, i) => known(i))), sum(p.lines)]];
+}
+function drawStats(box, p, saved) {
+  box.replaceChildren(...progress(p, saved).flatMap(([label, done, all]) => {
+    const [name, track, fill, count] = ['span', 'span', 'span', 'span'].map(t => document.createElement(t));
+    name.textContent = label; count.textContent = `${done}/${all}`;
+    track.className = 'track'; fill.className = 'fill'; fill.style.width = `${100 * done / all}%`;
+    track.append(fill);
+    return [name, track, count];
+  }));
+}
 const btns = () => [...document.querySelectorAll('#bottom [data-g]')];
 function next(autoplay) {
   const now = Date.now();
+  drawStats($('mine'), part, prog);
   const due = [...Array(part.n).keys()].filter(i => get(i).due <= now).sort((a,b)=>get(a).due-get(b).due);
   btns().forEach(b => b.classList.add('hidden')); $('flip').classList.remove('hidden');
   $('cue').classList.toggle('hidden', !due.length);
@@ -70,6 +93,9 @@ function order() {
   const list = $('parts'), at = opened();
   const sorted = [...parts].sort((a,b) => (at[b.id]||0) - (at[a.id]||0));
   list.append(...sorted.map(p => list.querySelector(`[data-id="${p.id}"]`)));
+  for (const p of parts) {
+    drawStats(list.querySelector(`[data-id="${p.id}"] .stats`), p, JSON.parse(localStorage.getItem(keyOf(p)) || '{}'));
+  }
 }
 // The address after # names the character, so each one can be bookmarked.
 function show(autoplay) {
@@ -81,7 +107,7 @@ function show(autoplay) {
   document.title = part ? part.name : 'Macbeth';
   if (!part) return order();
   localStorage.setItem(OPENED, JSON.stringify({...opened(), [part.id]: Date.now()}));
-  key = part.id + '.audio.v2';
+  key = keyOf(part);
   prog = JSON.parse(localStorage.getItem(key) || '{}');
   $('name').textContent = part.name;
   next(autoplay);
@@ -96,7 +122,9 @@ fetch('parts.json').then(r => r.json()).then(list => {
   parts = list;
   for (const p of parts) {
     const b = document.createElement('button');
-    b.textContent = p.name;
+    const stats = document.createElement('div');
+    stats.className = 'stats';
+    b.append(p.name, stats);
     b.dataset.id = p.id;
     b.onclick = () => { location.hash = p.id; };
     $('parts').append(b);

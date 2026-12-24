@@ -14,6 +14,11 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
 - Each card has a **cue** clip (the end of the previous speech) and a **line** clip (your lines):
   `audio/<part>/<n>c.mp3` and `audio/<part>/<n>l.mp3`. A speech with no cue (it opens a scene or
   follows an entrance) has a two-note chime for its cue.
+- A speech of four or more script lines answers with its first two lines and a soft low chime. After a
+  part's regular cards, each of those speeches has one more card: the opening and chime are the cue,
+  and its last two lines are the answer.
+- Progress is shown as **cues** (regular cards known) and **lines** (script lines the known cards
+  cover). In `parts.json`, `cues` is the number of regular cards and `lines` has a count per card.
 - The ↻ button replays the cue without revealing the lines. Top area replays the current clip. The big bottom area flips the card and plays the line. After
   a flip the bottom splits into four grade buttons (Again / Hard / Good / Easy). Grading plays the
   next cue.
@@ -27,9 +32,9 @@ the project's beads issues, so it only changes when the snapshot is regenerated 
 
 ## Where the audio came from
 
-Clips were pre-rendered with Piper (`piper-tts` on PyPI) using the `en_US-ryan-high` voice from
-`rhasspy/piper-voices` on Hugging Face, then converted to mono 48 kbps MP3 with ffmpeg. The
-generation script, the cue scripts and the voice model are **not** in the repo. Card numbers are
+Clips were pre-rendered with Gemini 3.8 Flash TTS (voice Fola), with the pitch movement cut to 25% so
+the reading suggests no acting choices, then converted to mono 48 kbps MP3 with ffmpeg. The
+generation scripts and the cue scripts are **not** in the repo. Card numbers are
 positions in the cue script, so changing a script can move saved progress onto other lines.
 
 ## Source text

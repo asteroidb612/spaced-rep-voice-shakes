@@ -1,42 +1,64 @@
 {
- "updated": "2026-12-18",
+ "updated": "2026-12-24",
  "issues": [
   {
    "id": "james-wcd",
-   "title": "Show the to-do list and its dependencies in the app",
-   "detail": "So it is easy to share with a collaborator what is left to do, with the whole graph of to-dos summarized.",
+   "title": "To-do page",
    "priority": 0,
    "status": "closed",
    "after": []
   },
   {
    "id": "james-3xm",
-   "title": "Push recent-first list and cue replay button to the live site",
-   "detail": "",
+   "title": "Recents, cue replay",
+   "priority": 1,
+   "status": "closed",
+   "after": []
+  },
+  {
+   "id": "james-74m",
+   "title": "Ship new audio",
+   "priority": 1,
+   "status": "closed",
+   "after": [
+    "james-7bs",
+    "james-cli",
+    "james-ipg"
+   ]
+  },
+  {
+   "id": "james-7bs",
+   "title": "Fix new audio",
    "priority": 1,
    "status": "closed",
    "after": []
   },
   {
    "id": "james-cli",
-   "title": "Leave monologues out of the cards; dialogue only",
-   "detail": "No notes/cards for monologues for now. Define which speeches count. Removing cards shifts card numbers, so saved progress needs handling.",
+   "title": "Trim long speeches",
    "priority": 1,
-   "status": "open",
+   "status": "closed",
    "after": []
   },
   {
    "id": "james-nd9",
-   "title": "QA the Banquo and Macbeth audio on the site",
-   "detail": "",
+   "title": "QA Banquo, Macbeth",
    "priority": 1,
    "status": "open",
+   "after": [
+    "james-74m"
+   ]
+  },
+  {
+   "id": "james-2xb",
+   "title": "Lines/cues chart",
+   "priority": 2,
+   "status": "closed",
    "after": []
   },
   {
    "id": "james-gl6",
-   "title": "Add the other 37 characters to the site after QA",
-   "detail": "Do this after a few days of QA testing.",
+   "title": "Add other 37 parts",
    "priority": 2,
    "status": "open",
    "after": [
@@ -44,45 +66,40 @@
    ]
   },
   {
-   "id": "james-q21",
-   "title": "Show progress on each character",
-   "detail": "Give the learner more insight into how they are doing on a character.",
+   "id": "james-ipg",
+   "title": "Last-lines cards",
    "priority": 2,
-   "status": "open",
+   "status": "closed",
+   "after": []
+  },
+  {
+   "id": "james-q21",
+   "title": "Progress bars",
+   "priority": 2,
+   "status": "closed",
    "after": []
   },
   {
    "id": "james-wuf",
-   "title": "Add a placeholder for memorizing notes",
-   "detail": "A place for tips on memorizing. Placeholder only; the content comes later.",
+   "title": "Memorizing page",
    "priority": 2,
    "status": "closed",
    "after": []
   },
   {
    "id": "james-2wm",
-   "title": "Set up Google accounts and API access for voice generation",
-   "detail": "Google Workspace accounts and whatever else is needed for API access. The research should confirm what is required (may be a Google Cloud project).",
+   "title": "Google API",
    "priority": 3,
-   "status": "open",
+   "status": "closed",
    "after": [
     "james-tlo"
    ]
   },
   {
-   "id": "james-ipg",
-   "title": "Maybe: monologue notes with first-lines and last-lines cards",
-   "detail": "One note per monologue, two cards: first lines and last lines, both cued by the lines before it. Placeholders for help, and to see what all the monologues are.",
-   "priority": 3,
-   "status": "open",
-   "after": []
-  },
-  {
    "id": "james-tlo",
-   "title": "Research a flat, directable voice and its cost",
-   "detail": "Look at Google's latest voice models and voice direction for a monotone read without random inflections. Estimate cost. Current Piper voice is good enough for now.",
+   "title": "Pick voice",
    "priority": 3,
-   "status": "open",
+   "status": "closed",
    "after": []
   }
  ]

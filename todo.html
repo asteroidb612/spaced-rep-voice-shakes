@@ -18,7 +18,7 @@
 </head>
 <body>
 <a href="./">← Practice</a>
-<h1>What is left to do</h1>
+<h1>To-do</h1>
 <p id="summary"></p>
 <div id="chains"></div>
 <div id="rest"></div>
@@ -39,8 +39,7 @@ fetch('todo.json', {cache:'no-cache'}).then(r => r.json()).then(({updated, issue
   };
   const blocked = open.filter(i => waits(i).length).length;
   document.getElementById('summary').textContent =
-    `${open.length} open: ${open.length - blocked} can start now, ${blocked} waiting on something else. ` +
-    `P0 is most urgent. Snapshot from ${updated}.`;
+    `${open.length} open, ${blocked} blocked. ${updated}`;
 
   // Group the to-dos that are joined by arrows, then list each group from first to last.
   const group = {};

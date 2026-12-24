@@ -22,7 +22,11 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
 - The ↻ button replays the cue without revealing the lines. Top area replays the current clip. The big bottom area flips the card and plays the line. After
   a flip the bottom splits into four grade buttons (Again / Hard / Good / Easy). Grading plays the
   next cue.
-- Scheduling is SM-2. Progress lives in the browser's `localStorage`, one key per character
+- Scheduling is a variant of SM-2 aimed at performance day, February 1, 2027 (`SHOW` in `index.html`).
+  Reviews come before new cards. Each character gets at least 8 new cards a day, more if needed to
+  meet them all about 10 days before the show. Until then no card waits longer than half the days
+  left. Days start at 4am.
+- Progress lives in the browser's `localStorage`, one key per character
   (`<part>.audio.v2`); there is no server and no reset button by design.
 
 ## To-do list

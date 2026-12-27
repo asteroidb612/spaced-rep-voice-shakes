@@ -1,0 +1,175 @@
+// Card order and scheduling that follow Anki 26.11 with its default deck options:
+// the SM-2 scheduler (FSRS is off by default) with the load balancer on.
+// Times are in seconds. Days are whole numbers that change at 4am local time.
+const Anki = (() => {
+  const LEARN = [60, 600], RELEARN = [600], AHEAD = 1200;
+  const NEW_PER_DAY = 20, REVIEWS_PER_DAY = 200, MAX_IVL = 36500, LEECH = 8;
+  const DAY = 86400, f = Math.fround;   // Anki works in 32-bit floats
+  const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
+
+  const local = now => new Date((now - 4*3600) * 1000);
+  const dayOf = now => { const d = local(now); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
+  const nextDayAt = now => { const d = local(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 4).getTime() / 1000; };
+
+  // The range of days a review may be moved within, so cards learned together spread out.
+  function fuzzBounds(ivl, min, max = MAX_IVL) {
+    min = Math.min(min, max);
+    ivl = clamp(ivl, min, max);
+    let delta = 0;
+    if (ivl >= 2.5) {
+      delta = 1;
+      for (const [start, end, factor] of [[2.5, 7, .15], [7, 20, .1], [20, Infinity, .05]])
+        delta = f(delta + f(f(factor) * Math.max(0, f(Math.min(ivl, end) - start))));
+    }
+    const lo = clamp(Math.round(f(ivl - delta)), min, max);
+    let hi = clamp(Math.round(f(ivl + delta)), min, max);
+    if (hi === lo && hi > 2 && hi < max) hi = lo + 1;
+    return [lo, hi];
+  }
+  // Pick a day in that range, favouring days with fewer cards due. load[n] is the count n days out.
+  function fuzz(ivl, min, load, rnd) {
+    min = Math.max(1, min);
+    const [lo, hi] = fuzzBounds(ivl, min);
+    if (!load || Math.floor(ivl) > 90 || min > 90) return Math.floor(lo + rnd() * (1 + hi - lo));
+    const weights = [];
+    for (let d = lo; d <= hi; d++) weights.push(load[d] ? (1/load[d])**2.15 * (1/d)**3 : 1);
+    let r = rnd() * weights.reduce((a, b) => a + b, 0);
+    for (let k = 0; k < weights.length; k++) if ((r -= weights[k]) < 0) return lo + k;
+    return hi;
+  }
+  // Hard, Good and Easy intervals for a review card. ease is in thousandths.
+  function reviewIntervals(c, today, load, rnd) {
+    const cur = Math.max(1, c.ivl), late = Math.max(0, today - c.due), ease = f(c.ease / 1000);
+    const hard = fuzz(f(cur * f(1.2)), c.ivl + 1, load, rnd);
+    const good = fuzz(f(f(cur + late/2) * ease), hard + 1, load, rnd);
+    const easy = fuzz(f(f(f(cur + late) * ease) * f(1.3)), good + 1, load, rnd);
+    return [hard, good, easy];
+  }
+  // Seconds until a learning card returns, or null when it graduates. left counts steps to go.
+  function stepDelay(steps, left, rating) {
+    const at = clamp(steps.length - left, 0, steps.length - 1);
+    if (rating === 0) return steps[0];
+    if (rating === 1) return at ? steps[at] : steps.length > 1 ? Math.floor((steps[0] + steps[1]) / 2) : Math.floor(steps[0] * 1.5);
+    return rating === 2 && at + 1 < steps.length ? steps[at + 1] : null;
+  }
+  // At 8 lapses, then every 4. Anki's default is only to tag the card, not to hide it.
+  const isLeech = lapses => lapses >= LEECH && (lapses - LEECH) % (LEECH / 2) === 0;
+
+  // Mix two lists evenly.
+  function mix(one, two) {
+    const out = [], ratio = f((one.length + 1) / (two.length + 1));
+    let a = 0, b = 0;
+    while (a < one.length || b < two.length) {
+      const takeTwo = a === one.length || (b < two.length && f((b + 1) * ratio) < a + 1);
+      out.push(takeTwo ? two[b++] : one[a++]);
+    }
+    return out;
+  }
+  // Anki breaks ties by a hash of the card and when it last changed, so the order looks random
+  // but does not reshuffle when the deck is reopened.
+  function hash(i, mod) {
+    let h = 0x811c9dc5;
+    for (const x of [i, mod]) for (let s = 0; s < 32; s += 8) h = Math.imul(h ^ (x >>> s & 255), 0x01000193) >>> 0;
+    h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35);
+    return (h ^ h >>> 16) >>> 0;
+  }
+
+  // deck: {n, cards: {i: card}, today: {day, new, rev}}
+  // card: {q: 'learn' | 'daylearn' | 'review', relearn, left, due, ivl, ease, lapses, mod, ok}
+  // due is a time for 'learn' and a day for the others. A card with no entry is new.
+  function counts(deck, day) {
+    if (!deck.today || deck.today.day !== day) deck.today = {day, new: 0, rev: 0};
+    return deck.today;
+  }
+  function build(deck, now) {
+    const day = dayOf(now), done = counts(deck, day), end = nextDayAt(now);
+    const seen = [], fresh = [];
+    for (let i = 0; i < deck.n; i++) deck.cards[i] ? seen.push({i, ...deck.cards[i]}) : fresh.push(i);
+    let room = Math.max(0, REVIEWS_PER_DAY - done.rev - done.new);
+    const due = q => {
+      const list = seen.filter(c => c.q === q && c.due <= day)
+        .sort((a, b) => a.due - b.due || hash(a.i, a.mod) - hash(b.i, b.mod)).slice(0, room);
+      room -= list.length;
+      return list.map(c => c.i);
+    };
+    const dayLearn = due('daylearn'), reviews = due('review');
+    const newRoom = Math.max(0, Math.min(NEW_PER_DAY - done.new, room));
+    const load = Array(100).fill(0);
+    for (const c of seen) if (c.q !== 'learn' && c.due >= day && c.due < day + 99) load[c.due - day]++;
+    return {
+      day, cutoff: now, load: seen.some(c => c.q !== 'learn' && c.due >= day && c.due < day + 99) ? load : null,
+      main: mix(mix(reviews, dayLearn), fresh.slice(0, newRoom)),
+      learn: seen.filter(c => c.q === 'learn' && c.due < end).map(c => ({i: c.i, due: c.due})).sort((a, b) => a.due - b.due),
+    };
+  }
+  // Learning cards that are due, then the main queue, then learning cards due within 20 minutes.
+  function next(queue, now) {
+    if (!queue.main.length && !queue.learn.some(e => e.due <= queue.cutoff + AHEAD)) queue.cutoff = now;
+    const first = queue.learn[0];
+    if (first && first.due <= queue.cutoff) return first.i;
+    if (queue.main.length) return queue.main[0];
+    return first && first.due <= queue.cutoff + AHEAD ? first.i : -1;
+  }
+  // rating: 0 Again, 1 Hard, 2 Good, 3 Easy. Returns the queue to use next.
+  function answer(deck, queue, i, rating, now, rnd = Math.random) {
+    const day = dayOf(now), done = counts(deck, day), old = deck.cards[i];
+    const c = old ? {...old} : {q: 'new', relearn: false, left: LEARN.length, ivl: 0, ease: 2500, lapses: 0};
+    if (c.q === 'new') done.new++;
+    else if (c.q !== 'learn') done.rev++;
+    let delay = null;
+    if (c.q === 'review') {
+      if (rating === 0) {
+        c.lapses++;
+        if (isLeech(c.lapses)) c.leech = true;
+        c.ivl = 1; c.relearn = true; c.left = RELEARN.length; delay = RELEARN[0];
+      } else c.ivl = reviewIntervals(c, day, queue.load, rnd)[rating - 1];
+      c.ease = Math.max(rating < 2 ? 1300 : 0, c.ease + [-200, -150, 0, 150][rating]);
+    } else {
+      const steps = c.relearn ? RELEARN : LEARN;
+      delay = stepDelay(steps, c.left, rating);
+      if (rating === 0) c.left = steps.length;
+      else if (delay !== null && rating === 2) c.left--;
+      if (delay === null) {
+        if (!c.relearn) c.ivl = fuzz(rating === 3 ? 4 : 1, 1, queue.load, rnd);
+        else if (rating === 3) c.ivl++;
+      }
+    }
+    const untilNextDay = Math.floor(nextDayAt(now) - now);
+    if (delay === null) { c.q = 'review'; c.relearn = false; c.left = 0; c.due = day + c.ivl; }
+    else if (delay >= untilNextDay) { c.q = 'daylearn'; c.due = day + Math.floor((delay - untilNextDay) / DAY) + 1; }
+    // Up to 25% longer, but no more than 5 minutes.
+    else { c.q = 'learn'; c.due = Math.floor(now) + delay + Math.floor(rnd() * Math.floor(Math.min(delay * .25, 300))); }
+    c.mod = Math.floor(now); c.ok = rating > 0;
+    deck.cards[i] = c;
+
+    if (queue.day !== day) return build(deck, now);
+    const at = queue.learn.findIndex(e => e.i === i);
+    if (at >= 0) queue.learn.splice(at, 1); else if (queue.main[0] === i) queue.main.shift();
+    if (c.q === 'review' && queue.load && c.ivl < 99) queue.load[c.ivl]++;
+    if (c.q === 'learn' && c.due < nextDayAt(now)) {
+      const e = {i, due: c.due}, ahead = queue.cutoff + AHEAD, first = queue.learn[0];
+      // When only learning cards remain, avoid showing the same one twice in a row.
+      if (e.due <= ahead && !queue.main.length && first && first.due >= e.due && first.due + 1 < ahead) e.due = first.due + 1;
+      const spot = queue.learn.findIndex(x => x.due > e.due);
+      queue.learn.splice(spot < 0 ? queue.learn.length : spot, 0, e);
+    }
+    queue.cutoff = now;
+    return queue;
+  }
+
+  // Progress saved by the site's earlier scheduler: {i: {ef, reps, interval, due, first}}, in milliseconds.
+  function convert(old, n, now) {
+    const deck = {n, cards: {}, today: {day: dayOf(now), new: 0, rev: 0}};
+    for (const [i, c] of Object.entries(old)) {
+      if (!c.due) continue;
+      if (c.first && dayOf(c.first / 1000) === deck.today.day) deck.today.new++;
+      const ease = Math.round(c.ef * 1000), relearn = !c.interval && ease !== 2500;
+      const due = Math.floor(c.due / 1000);
+      deck.cards[i] = {q: c.interval ? 'review' : 'learn', relearn, left: c.interval ? 0 : relearn ? 1 : 2,
+        due: c.interval ? dayOf(due) : due, ivl: c.interval || (relearn ? 1 : 0), ease, lapses: 0, mod: 0, ok: c.reps > 0};
+    }
+    return deck;
+  }
+  return {build, next, answer, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
+})();
+if (typeof module !== 'undefined') module.exports = Anki;

@@ -48,53 +48,26 @@
     <button data-g="5" class="hidden"><span aria-hidden="true">★</span><b>Easy</b><small>No effort</small></button>
   </div>
 </main>
+<script src="anki.js"></script>
 <script>
-const DAY = 864e5, $ = id => document.getElementById(id);
-let parts = [], part = null, key = '', prog = {}, cur = -1, side = 'c', audio = new Audio();
-const save = () => localStorage.setItem(key, JSON.stringify(prog));
-const get = i => prog[i] || (prog[i] = {ef:2.5, reps:0, interval:0, due:0});
+const $ = id => document.getElementById(id);
+let parts = [], part = null, key = '', deck = null, queue = null, cur = -1, side = 'c', audio = new Audio();
+const now = () => Date.now() / 1000;
+const save = () => localStorage.setItem(key, JSON.stringify({cards: deck.cards, today: deck.today}));
 const stop = () => audio.pause();
 const play = (clip = side) => { stop(); audio = new Audio(`audio/${part.id}/${cur}${clip}.mp3`); audio.play().catch(()=>{}); };
-// Performance day: February 1, 2027. Days start at 4am local time.
-const SHOW = new Date(2027, 1, 1, 4).getTime(), MIN = 60e3;
-const day = (n = 0) => { const d = new Date(Date.now() - 4*60*MIN); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 4).getTime(); };
-const daysLeft = () => Math.round((SHOW - day()) / DAY);
-function grade(c, q) {
-  if (!c.due) c.first = day();
-  const old = c.interval, left = daysLeft();
-  if (q < 3) { c.reps = 0; c.interval = 0; }
-  else {
-    c.reps++;
-    const hard = old ? Math.max(old + 1, Math.round(old*1.2)) : 0;
-    const good = old ? Math.max(hard + 1, Math.round(old*c.ef)) : 1;
-    const easy = old ? Math.max(good + 1, Math.round(old*c.ef*1.3)) : 3;
-    c.interval = q === 3 ? hard : q === 4 ? good : easy;
-    // Before the show, never wait more than half the days left, so every card keeps coming back.
-    if (left > 0) c.interval = Math.min(c.interval, Math.max(1, Math.floor(left/2)));
-  }
-  c.due = c.interval ? day(c.interval) : Date.now() + (q < 3 ? 1 : 10)*MIN;
-  // Trouble while first learning a card does not count against it later.
-  if (old) c.ef = Math.max(1.3, c.ef + {0:-.2, 3:-.15, 4:0, 5:.15}[q]);
+// anki.js decides the card order and when each card comes back.
+const keyOf = p => p.id + '.audio.v3';
+// Progress from before the switch to Anki's scheduling is under v2. It is read once and left alone.
+function load(p) {
+  const saved = localStorage.getItem(keyOf(p));
+  if (saved) return {...JSON.parse(saved), n: p.n};
+  return Anki.convert(JSON.parse(localStorage.getItem(p.id + '.audio.v2') || '{}'), p.n, now());
 }
-// New cards per day: at least 8, or more if needed to meet them all about 10 days before the show.
-function newLeft(cards) {
-  const left = daysLeft(), today = cards.filter(c => c.first === day()).length;
-  const unseen = cards.filter(c => !c.due).length;
-  if (left <= 0) return unseen;
-  return Math.max(8, Math.ceil((unseen + today) / Math.max(left - 10, Math.ceil(left/2)))) - today;
-}
-// Reviews and retries first, then today's new cards, then retries due in the next 20 minutes.
-function pick(cards) {
-  const now = Date.now(), seen = cards.filter(c => c.due).sort((a,b) => a.due - b.due);
-  if (seen.length && seen[0].due <= now) return cards.indexOf(seen[0]);
-  if (newLeft(cards) > 0) { const i = cards.findIndex(c => !c.due); if (i >= 0) return i; }
-  return seen.length && seen[0].due <= now + 20*MIN ? cards.indexOf(seen[0]) : -1;
-}
-const keyOf = p => p.id + '.audio.v2';
 // Known means the last grade was not Again. The first p.cues cards each have their own cue;
 // p.lines says how many script lines each card covers.
 function progress(p, saved) {
-  const known = i => (saved[i] || {}).reps > 0, sum = list => list.reduce((a, b) => a + b, 0);
+  const known = i => !!(saved.cards[i] || {}).ok, sum = list => list.reduce((a, b) => a + b, 0);
   return [['Cues', p.lines.filter((_, i) => i < p.cues && known(i)).length, p.cues],
           ['Lines', sum(p.lines.filter((_, i) => known(i))), sum(p.lines)]];
 }
@@ -109,8 +82,9 @@ function drawStats(box, p, saved) {
 }
 const btns = () => [...document.querySelectorAll('#bottom [data-g]')];
 function next(autoplay) {
-  drawStats($('mine'), part, prog);
-  const up = pick([...Array(part.n).keys()].map(get));
+  drawStats($('mine'), part, deck);
+  if (queue.day !== Anki.dayOf(now())) queue = Anki.build(deck, now());
+  const up = Anki.next(queue, now());
   btns().forEach(b => b.classList.add('hidden')); $('flip').classList.remove('hidden');
   $('cue').classList.toggle('hidden', up < 0);
   if (up < 0) { cur = -1; stop(); $('flip').classList.add('hidden'); $('top').textContent = '✓'; return; }
@@ -126,7 +100,7 @@ function order() {
   const sorted = [...parts].sort((a,b) => (at[b.id]||0) - (at[a.id]||0));
   list.append(...sorted.map(p => list.querySelector(`[data-id="${p.id}"]`)));
   for (const p of parts) {
-    drawStats(list.querySelector(`[data-id="${p.id}"] .stats`), p, JSON.parse(localStorage.getItem(keyOf(p)) || '{}'));
+    drawStats(list.querySelector(`[data-id="${p.id}"] .stats`), p, load(p));
   }
 }
 // The address after # names the character, so each one can be bookmarked.
@@ -140,14 +114,15 @@ function show(autoplay) {
   if (!part) return order();
   localStorage.setItem(OPENED, JSON.stringify({...opened(), [part.id]: Date.now()}));
   key = keyOf(part);
-  prog = JSON.parse(localStorage.getItem(key) || '{}');
+  deck = load(part);
+  queue = Anki.build(deck, now());
   $('name').textContent = part.name;
   next(autoplay);
 }
 $('flip').onclick = () => { side = 'l'; $('flip').classList.add('hidden'); btns().forEach(b => b.classList.remove('hidden')); play(); };
 $('top').onclick = () => { if (cur >= 0) play(); };
 $('cue').onclick = () => play('c');
-$('bottom').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; grade(get(cur), +b.dataset.g); save(); next(true); };
+$('bottom').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; queue = Anki.answer(deck, queue, cur, [0, 3, 4, 5].indexOf(+b.dataset.g), now()); save(); next(true); };
 $('back').onclick = () => { location.hash = ''; };
 window.onhashchange = () => show(true);
 fetch('parts.json').then(r => r.json()).then(list => {

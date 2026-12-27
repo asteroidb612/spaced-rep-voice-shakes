@@ -7,7 +7,7 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
 
 ## How it works
 
-- `index.html` is the whole app. `parts.json` lists the characters and how many cards each has.
+- `index.html` is the app and `anki.js` the scheduler. `parts.json` lists the characters and how many cards each has.
 - Pick a character. The address gets `#<part>` (for example `#banquo`), so it can be bookmarked.
 - The list shows the most recently opened character first, then the unopened ones alphabetically.
   Open times are kept in `localStorage` (`macbeth.opened.v1`).
@@ -22,12 +22,12 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
 - The ↻ button replays the cue without revealing the lines. Top area replays the current clip. The big bottom area flips the card and plays the line. After
   a flip the bottom splits into four grade buttons (Again / Hard / Good / Easy). Grading plays the
   next cue.
-- Scheduling is a variant of SM-2 aimed at performance day, February 1, 2027 (`SHOW` in `index.html`).
-  Reviews come before new cards. Each character gets at least 8 new cards a day, more if needed to
-  meet them all about 10 days before the show. Until then no card waits longer than half the days
-  left. Days start at 4am.
+- Card order and scheduling follow Anki 26.11 with its default deck options, in `anki.js`: SM-2 (FSRS
+  is off by default), 20 new cards and 200 reviews a day, learning steps of 1 and 10 minutes, new
+  cards mixed in with reviews, and days that start at 4am. Each character is its own deck. Nothing
+  is tied to performance day. Run the tests with `node --test anki.test.js`.
 - Progress lives in the browser's `localStorage`, one key per character
-  (`<part>.audio.v2`); there is no server and no reset button by design.
+  (`<part>.audio.v3`; `v2` is the older format, converted on first use); there is no server and no reset button by design.
 
 ## To-do list
 

@@ -7,6 +7,11 @@ const deck = (n, cards = {}) => ({n, cards});
 const rev = (due, ivl = 5, more = {}) => ({q: 'review', relearn: false, left: 0, due, ivl, ease: 2500, lapses: 0, mod: 1, ok: true, ...more});
 const fixed = x => () => x;
 
+test('index.html loads this version of anki.js', () => {
+  const read = name => require('node:fs').readFileSync(require('node:path').join(__dirname, name));
+  const version = require('node:crypto').createHash('sha256').update(read('anki.js')).digest('hex').slice(0, 8);
+  assert.ok(read('index.html').includes(`src="anki.js?v=${version}"`), `index.html should load anki.js?v=${version}`);
+});
 test('mixing two lists (Anki)', () => {
   const a = [1, 2, 3];
   assert.deepEqual(A.mix(a, [11, 22, 33]), [1, 11, 2, 22, 3, 33]);

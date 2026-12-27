@@ -48,7 +48,7 @@
     <button data-g="5" class="hidden"><span aria-hidden="true">★</span><b>Easy</b><small>No effort</small></button>
   </div>
 </main>
-<script src="anki.js"></script>
+<script src="anki.js?v=4e93530c"></script>
 <script>
 const $ = id => document.getElementById(id);
 let parts = [], part = null, key = '', deck = null, queue = null, cur = -1, side = 'c', audio = new Audio();
@@ -125,7 +125,16 @@ $('cue').onclick = () => play('c');
 $('bottom').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; queue = Anki.answer(deck, queue, cur, [0, 3, 4, 5].indexOf(+b.dataset.g), now()); save(); next(true); };
 $('back').onclick = () => { location.hash = ''; };
 window.onhashchange = () => show(true);
-fetch('parts.json').then(r => r.json()).then(list => {
+// When someone comes back to an open tab, reload it if the site has been published since, but not mid-card.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') return;
+  try {
+    const live = Date.parse((await fetch(location.pathname, {method:'HEAD', cache:'no-store'})).headers.get('last-modified'));
+    const busy = part && cur >= 0 && (side === 'l' || !audio.paused);
+    if (live > Date.parse(document.lastModified) && !busy) location.reload();
+  } catch {}   // no connection: keep going with the open page
+});
+fetch('parts.json', {cache:'no-cache'}).then(r => r.json()).then(list => {
   parts = list;
   for (const p of parts) {
     const b = document.createElement('button');

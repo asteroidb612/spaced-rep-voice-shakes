@@ -29,6 +29,9 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   than half the days left, and late starters get more than 20 new cards a day if needed to meet them
   all before the show (aiming for about 10 days before, when there is time). Run the tests with
   `node --test anki.test.js`.
+- Browsers may keep files for 10 minutes. The `?v=` on `anki.js` in `index.html` is a hash of the file,
+  so the two never mismatch; after changing `anki.js`, run the tests and they print the new value.
+  A tab left open reloads when someone returns to it after a new publish, unless they are mid-card.
 - Progress lives in the browser's `localStorage`, one key per character
   (`<part>.audio.v3`; `v2` is the older format, converted on first use); there is no server and no reset button by design.
 

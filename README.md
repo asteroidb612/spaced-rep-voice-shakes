@@ -24,8 +24,9 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   next cue.
 - Card order and scheduling follow Anki 26.11 with its default deck options, in `anki.js`: SM-2 (FSRS
   is off by default), 20 new cards and 200 reviews a day, learning steps of 1 and 10 minutes, new
-  cards mixed in with reviews, and days that start at 4am. Each character is its own deck. Nothing
-  is tied to performance day. Run the tests with `node --test anki.test.js`.
+  cards mixed in with reviews, and days that start at 4am. Each character is its own deck. The
+  one addition is for performance day, February 1, 2027 (`SHOW`): until then no card waits longer than
+  half the days left. Run the tests with `node --test anki.test.js`.
 - Progress lives in the browser's `localStorage`, one key per character
   (`<part>.audio.v3`; `v2` is the older format, converted on first use); there is no server and no reset button by design.
 

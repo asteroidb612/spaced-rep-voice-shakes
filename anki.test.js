@@ -108,10 +108,24 @@ test('old progress converts', () => {
   assert.equal(d.cards[3], undefined);
   assert.equal(d.today.new, 1);
 });
+test('before the show, no wait is longer than half the days left', () => {
+  const show = A.dayOf(new Date(2027, 1, 1, 12).getTime() / 1000);
+  assert.deepEqual([37, 10, 3, 2, 1].map(left => A.maxIvl(show - left)), [18, 5, 1, 1, 1]);
+  assert.equal(A.maxIvl(show), 36500);
+  for (const x of [0, .5, .999]) for (const r of [1, 2, 3]) {
+    const d = deck(1, {0: rev(T, 60)});
+    A.answer(d, A.build(d, NOON), 0, r, NOON, fixed(x));
+    assert.equal(d.cards[0].due, T + 18);
+  }
+  const d = deck(1, {0: rev(T + 90, 90)});
+  A.build(d, NOON);
+  assert.equal(d.cards[0].due, T + 18);
+});
 test('a month of daily practice stays consistent', () => {
   const d = deck(211); let seed = 1;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   for (let day = 0; day < 37; day++) {
+    const before = {...d.cards};
     let now = NOON + day * D, q = A.build(d, now), plays = 0, up;
     while ((up = A.next(q, now)) >= 0) {
       const r = rnd();
@@ -120,6 +134,7 @@ test('a month of daily practice stays consistent', () => {
       assert.ok(++plays < 1000);
     }
     assert.ok(d.today.new <= 20 && d.today.new + d.today.rev <= 200);
+    for (const [i, c] of Object.entries(d.cards)) if (c !== before[i] && c.q === 'review') assert.ok(c.due <= T + day + A.maxIvl(T + day));
     if (day === 10) assert.equal(Object.keys(d.cards).length, 211);
   }
   const idle = Object.values(d.cards).filter(c => c.mod < NOON + 23 * D).length;

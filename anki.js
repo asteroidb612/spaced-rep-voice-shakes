@@ -1,6 +1,7 @@
 // Card order and scheduling that follow Anki 26.11 with its default deck options:
 // the SM-2 scheduler (FSRS is off by default) with the load balancer on.
-// One addition: before the show, no wait is longer than half the days left (see maxIvl).
+// Two additions for the show: no wait is longer than half the days left (see maxIvl), and late
+// starters get more new cards a day (see newNeeded).
 // Times are in seconds. Days are whole numbers that change at 4am local time.
 const Anki = (() => {
   const LEARN = [60, 600], RELEARN = [600], AHEAD = 1200;
@@ -15,6 +16,13 @@ const Anki = (() => {
   // Performance day: February 1, 2027. This works like Anki's own "maximum interval" option.
   const SHOW = Date.UTC(2027, 1, 1) / 864e5;
   const maxIvl = day => day < SHOW ? Math.max(1, Math.floor((SHOW - day) / 2)) : MAX_IVL;
+
+  // New cards needed today to meet them all about 10 days before the show.
+  // With under 20 days left, the pace is set each day to finish in half the days left.
+  function newNeeded(day, unmet) {
+    const left = SHOW - day;
+    return left > 0 ? Math.ceil(unmet / Math.max(left - 10, Math.ceil(left / 2))) : 0;
+  }
 
   // The range of days a review may be moved within, so cards learned together spread out.
   function fuzzBounds(ivl, min, max = MAX_IVL) {
@@ -100,7 +108,9 @@ const Anki = (() => {
       return list.map(c => c.i);
     };
     const dayLearn = due('daylearn'), reviews = due('review');
-    const newRoom = Math.max(0, Math.min(NEW_PER_DAY - done.new, room));
+    // Anki's limits, but never fewer than needed for the show. Today's new cards count as unmet,
+    // so the number holds steady through the day.
+    const newRoom = Math.max(0, Math.min(NEW_PER_DAY - done.new, room), newNeeded(day, fresh.length + done.new) - done.new);
     const load = Array(100).fill(0);
     for (const c of seen) if (c.q !== 'learn' && c.due >= day && c.due < day + 99) load[c.due - day]++;
     return {
@@ -177,6 +187,6 @@ const Anki = (() => {
     }
     return deck;
   }
-  return {maxIvl, build, next, answer, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
+  return {maxIvl, newNeeded, build, next, answer, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
 })();
 if (typeof module !== 'undefined') module.exports = Anki;

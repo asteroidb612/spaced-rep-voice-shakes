@@ -121,6 +121,20 @@ test('before the show, no wait is longer than half the days left', () => {
   A.build(d, NOON);
   assert.equal(d.cards[0].due, T + 18);
 });
+test('late starters meet every card before the show', () => {
+  const show = A.dayOf(new Date(2027, 1, 1, 12).getTime() / 1000);
+  assert.deepEqual([37, 21, 20, 11, 1].map(left => A.newNeeded(show - left, 211)), [8, 20, 22, 36, 211]);
+  assert.equal(A.newNeeded(show, 211), 0);
+  for (let left = 1; left <= 37; left++) {
+    const d = deck(211);
+    for (let day = 37 - left; day < 37; day++) {
+      let now = NOON + day * D, q = A.build(d, now), up;
+      while ((up = A.next(q, now)) >= 0) { q = A.answer(d, q, up, 2, now, fixed(.5)); now += 5; }
+      assert.equal(A.build(d, now).main.length, 0);   // reopening the same day adds nothing
+    }
+    assert.equal(Object.keys(d.cards).length, 211, `${left} days left`);
+  }
+});
 test('a month of daily practice stays consistent', () => {
   const d = deck(211); let seed = 1;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;

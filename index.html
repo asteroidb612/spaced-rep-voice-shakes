@@ -13,8 +13,11 @@
   .stats { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:.15rem .5rem; font-size:.8rem; }
   #parts .stats { margin-top:.6rem; padding:0 .4rem; }
   #bar .stats { margin-left:auto; width:11rem; padding-right:.5rem; }
-  .track { height:.35rem; border-radius:.2rem; background:#0003; overflow:hidden; }
+  .track { display:flex; justify-content:space-between; height:.35rem; border-radius:.2rem; background:#0003; overflow:hidden; }
   .fill { display:block; height:100%; background:currentColor; }
+  .uncovered { display:block; height:100%; background:repeating-linear-gradient(135deg, currentColor 0 1px, #0000 1px 4px); }
+  #key { margin:.25rem 1rem 0; text-align:center; font-size:.85rem; color:#7a2e2e; }
+  #key .uncovered { display:inline-block; width:2rem; height:.5rem; margin-right:.4rem; border-radius:.2rem; background-color:#0003; }
   #links { display:flex; justify-content:center; gap:2rem; padding:1rem; }
   #links a { color:#7a2e2e; }
   #practice { flex:1; display:flex; flex-direction:column; }
@@ -35,7 +38,8 @@
 </head>
 <body>
 <nav id="parts" class="hidden" aria-label="Characters"></nav>
-<footer id="links" class="hidden"><a href="memorize.html">Memorizing help</a><a href="todo.html">To-do list</a></footer>
+<p id="key" class="hidden"><span class="uncovered"></span>Middles of long speeches. This app doesn't practice them.</p>
+<footer id="links"class="hidden"><a href="memorize.html">Memorizing help</a><a href="todo.html">To-do list</a></footer>
 <main id="practice" class="hidden">
   <div id="bar"><button id="back" aria-label="Characters">←</button><span id="name"></span><div id="mine" class="stats"></div></div>
   <div id="top" aria-label="Replay">🔊</div>
@@ -65,18 +69,20 @@ function load(p) {
   return Anki.convert(JSON.parse(localStorage.getItem(p.id + '.audio.v2') || '{}'), p.n, now());
 }
 // Known means the last grade was not Again. The first p.cues cards each have their own cue;
-// p.lines says how many script lines each card covers.
+// p.lines says how many script lines each card covers. p.total is every line in the part, so the
+// Lines bar can't fill up: the middles of long speeches have no card and are drawn hatched.
 function progress(p, saved) {
   const known = i => !!(saved.cards[i] || {}).ok, sum = list => list.reduce((a, b) => a + b, 0);
-  return [['Cues', p.lines.filter((_, i) => i < p.cues && known(i)).length, p.cues],
-          ['Lines', sum(p.lines.filter((_, i) => known(i))), sum(p.lines)]];
+  return [['Cues', p.lines.filter((_, i) => i < p.cues && known(i)).length, p.cues, 0],
+          ['Lines', sum(p.lines.filter((_, i) => known(i))), p.total, p.total - sum(p.lines)]];
 }
 function drawStats(box, p, saved) {
-  box.replaceChildren(...progress(p, saved).flatMap(([label, done, all]) => {
-    const [name, track, fill, count] = ['span', 'span', 'span', 'span'].map(t => document.createElement(t));
+  box.replaceChildren(...progress(p, saved).flatMap(([label, done, all, none]) => {
+    const [name, track, fill, uncovered, count] = Array.from({length: 5}, () => document.createElement('span'));
     name.textContent = label; count.textContent = `${done}/${all}`;
     track.className = 'track'; fill.className = 'fill'; fill.style.width = `${100 * done / all}%`;
-    track.append(fill);
+    uncovered.className = 'uncovered'; uncovered.style.width = `${100 * none / all}%`;
+    track.append(fill, uncovered);
     return [name, track, count];
   }));
 }
@@ -110,6 +116,7 @@ function show(autoplay) {
   $('parts').classList.toggle('hidden', !!part);
   $('practice').classList.toggle('hidden', !part);
   $('links').classList.toggle('hidden', !!part);
+  $('key').classList.toggle('hidden', !!part);
   document.title = part ? part.name : 'Macbeth';
   if (!part) return order();
   localStorage.setItem(OPENED, JSON.stringify({...opened(), [part.id]: Date.now()}));

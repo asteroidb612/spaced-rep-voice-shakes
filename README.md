@@ -18,7 +18,9 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   part's regular cards, each of those speeches has one more card: the opening and chime are the cue,
   and its last two lines are the answer.
 - Progress is shown as **cues** (regular cards known) and **lines** (script lines the known cards
-  cover). In `parts.json`, `cues` is the number of regular cards and `lines` has a count per card.
+  cover, out of every line in the part). The middles of long speeches have no card, so the lines bar
+  can't fill up; that share of it is hatched. In `parts.json`, `cues` is the number of regular cards,
+  `lines` has a count per card and `total` is the part's real line count.
 - The ↻ button replays the cue without revealing the lines. Top area replays the current clip. The big bottom area flips the card and plays the line. After
   a flip the bottom splits into four grade buttons (Again / Hard / Good / Easy). Grading plays the
   next cue.

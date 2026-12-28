@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macbeth: prose and verse</title>
+<style>
+  :root { --surface:#f4f1ea; --ink:#222; --ink2:#6b5e55; --grid:#ddd6c9; --dot:#7a2e2e; }
+  body { margin:0 auto; max-width:60rem; padding:1rem 1rem 3rem; background:var(--surface); color:var(--ink); font-family:system-ui,sans-serif; line-height:1.55; }
+  a { color:#7a2e2e; }
+  h1 { font-size:1.4rem; margin-bottom:0; }
+  p { margin:.5rem 0; max-width:40rem; }
+  label { display:block; margin:.75rem 0; }
+  svg { width:100%; display:block; }
+  svg text { fill:var(--ink2); font-size:12px; } svg text.name { fill:var(--ink); }
+  .grid { stroke:var(--grid); } .guide { stroke:var(--ink2); stroke-dasharray:4 4; opacity:.6; }
+  circle.dot { fill:var(--dot); stroke:var(--surface); stroke-width:2; }
+  circle.hit { fill:transparent; } circle.hit:focus { outline:none; stroke:var(--ink); }
+  #tip { position:fixed; display:none; pointer-events:none; background:#fff; border:1px solid var(--grid);
+    border-radius:6px; padding:6px 10px; box-shadow:0 2px 8px #0003; white-space:pre; font-size:.9rem; }
+  summary { cursor:pointer; margin-top:1rem; }
+  table { border-collapse:collapse; margin-top:.5rem; font-size:.9rem; }
+  td,th { padding:2px 10px; text-align:right; border-bottom:1px solid var(--grid); }
+  td:first-child,th:first-child { text-align:left; padding-left:0; }
+</style>
+</head>
+<body>
+<a href="memorize.html">← Memorizing help</a>
+<h1>Prose and verse</h1>
+<p>How many lines each character speaks in prose and in verse. Tap or hover over a dot for its name and counts.</p>
+<p id="sub"></p>
+<label><input type="checkbox" id="spread"> Spread out the small parts (square-root scale)</label>
+<svg id="chart" role="img" aria-label="Scatterplot of prose lines against verse lines for each character"></svg>
+<div id="tip"></div>
+<details><summary>All characters</summary><table id="table"><tr><th>Character</th><th>Verse</th><th>Prose</th><th>Prose share</th></tr></table></details>
+<script>
+const parts = [{"name": "Porter", "verse": 0, "prose": 33}, {"name": "Lady Macbeth", "verse": 231, "prose": 30}, {"name": "Doctor", "verse": 18, "prose": 25}, {"name": "Gentlewoman", "verse": 1, "prose": 22}, {"name": "Son of Macduff", "verse": 12, "prose": 8}, {"name": "Lady Macduff", "verse": 37, "prose": 5}, {"name": "Macduff", "verse": 179, "prose": 3}, {"name": "Macbeth", "verse": 718, "prose": 0}, {"name": "Malcolm", "verse": 213, "prose": 0}, {"name": "Ross", "verse": 141, "prose": 0}, {"name": "Banquo", "verse": 115, "prose": 0}, {"name": "First Witch", "verse": 84, "prose": 0}, {"name": "Lennox", "verse": 76, "prose": 0}, {"name": "Duncan", "verse": 70, "prose": 0}, {"name": "Third Witch", "verse": 47, "prose": 0}, {"name": "Second Witch", "verse": 46, "prose": 0}, {"name": "Hecate", "verse": 41, "prose": 0}, {"name": "Captain", "verse": 36, "prose": 0}, {"name": "First Murderer", "verse": 32, "prose": 0}, {"name": "Siward", "verse": 31, "prose": 0}, {"name": "Lord", "verse": 24, "prose": 0}, {"name": "Angus", "verse": 21, "prose": 0}, {"name": "Second Murderer", "verse": 15, "prose": 0}, {"name": "Messenger", "verse": 14, "prose": 0}, {"name": "Menteith", "verse": 12, "prose": 0}, {"name": "Apparitions", "verse": 11, "prose": 0}, {"name": "Caithness", "verse": 11, "prose": 0}, {"name": "Old Man", "verse": 11, "prose": 0}, {"name": "Donalbain", "verse": 10, "prose": 0}, {"name": "Messenger to Lady Macduff", "verse": 9, "prose": 0}, {"name": "Third Murderer", "verse": 8, "prose": 0}, {"name": "Young Siward", "verse": 7, "prose": 0}, {"name": "Servant", "verse": 6, "prose": 0}, {"name": "English Doctor", "verse": 5, "prose": 0}, {"name": "Seyton", "verse": 5, "prose": 0}, {"name": "Fleance", "verse": 2, "prose": 0}, {"name": "Soldier", "verse": 1, "prose": 0}];
+const none = parts.filter(p => !p.prose).length;
+document.getElementById("sub").textContent =
+  `${none} of ${parts.length} characters speak only verse and sit on the bottom edge. Dashed line: equal prose and verse. The two axes have different scales.`;
+for (const p of parts) {
+  const row = document.getElementById("table").insertRow();
+  for (const v of [p.name, p.verse, p.prose, Math.round(100 * p.prose / (p.verse + p.prose)) + "%"]) row.insertCell().textContent = v;
+}
+const svg = document.getElementById("chart"), tip = document.getElementById("tip");
+let W, L = 48, R, T = 12, B;
+const el = (tag, attrs, text) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return svg.appendChild(e);
+};
+function draw(sqrt) {
+  svg.replaceChildren();
+  W = svg.clientWidth; R = W - 14;
+  const H = Math.max(380, Math.min(600, W * .65));
+  B = H - 48;
+  svg.setAttribute("height", H);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const f = sqrt ? Math.sqrt : v => v;
+  const nice = max => { const s = [1,2,5,10,20,25,50,100,200,500].find(s => max / s <= 8); return [Math.ceil(max / s) * s, s]; };
+  const [xMax, xStep] = nice(Math.max(...parts.map(p => p.verse)));
+  const [yMax, yStep] = nice(Math.max(...parts.map(p => p.prose)));
+  const X = v => L + f(v) / f(xMax) * (R - L), Y = v => B - f(v) / f(yMax) * (B - T);
+  const ticks = (max, step) => sqrt ? [0, 5, 10, 25, 50, 100, 200, 300, 400, 500, 600, 700, 800].filter(v => v <= max && !(max > 400 && [300, 500, 700].includes(v)))
+                                    : Array.from({length: max / step + 1}, (_, i) => i * step);
+  let lastX = -99;
+  for (const v of ticks(xMax, xStep)) { if (X(v) - lastX < 26) continue; lastX = X(v); el("line", {class:"grid", x1:X(v), x2:X(v), y1:T, y2:B}); el("text", {x:X(v), y:B + 18, "text-anchor":"middle"}, v); }
+  for (const v of ticks(yMax, yStep)) { el("line", {class:"grid", x1:L, x2:R, y1:Y(v), y2:Y(v)}); el("text", {x:L - 8, y:Y(v) + 4, "text-anchor":"end"}, v); }
+  el("text", {x:(L + R) / 2, y:B + 42, "text-anchor":"middle"}, "Lines in verse");
+  el("text", {x:14, y:(T + B) / 2, "text-anchor":"middle", transform:`rotate(-90 14 ${(T + B) / 2})`}, "Lines in prose");
+  const end = Math.min(xMax, yMax);
+  el("path", {class:"guide", fill:"none", d:`M${X(0)} ${Y(0)}L${X(end)} ${Y(end)}`});
+
+  const spots = new Map();  // parts with identical counts share a dot
+  for (const p of parts) { const k = p.verse + "," + p.prose; spots.set(k, [...(spots.get(k) || []), p]); }
+  const taken = [...spots.values()].map(([p]) => ({x:X(p.verse) - 5, y:Y(p.prose) - 5, w:10, h:10}));
+  const hits = a => taken.some(b => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
+  for (const group of spots.values()) {
+    const p = group[0], x = X(p.verse), y = Y(p.prose);
+    el("circle", {class:"dot", cx:x, cy:y, r:6});
+    // label where there is room; the rest are named on hover and in the table
+    const label = el("text", {class:"name"}, group.length > 1 ? `${p.name} +${group.length - 1}` : p.name);
+    const w = label.getComputedTextLength();
+    const spot = [[x + 9, y + 4], [x - 9 - w, y + 4], [x - w / 2, y - 10], [x - w / 2, y + 19]]
+      .find(([a, b]) => a >= L && a + w <= W && b >= 10 && b <= B - 2 && !hits({x:a, y:b - 11, w, h:13}));
+    if (spot) { label.setAttribute("x", spot[0]); label.setAttribute("y", spot[1]); taken.push({x:spot[0] - 8, y:spot[1] - 11, w:w + 16, h:13}); }
+    else label.remove();
+  }
+  for (const group of spots.values()) {
+    const p = group[0];
+    const hit = el("circle", {class:"hit", cx:X(p.verse), cy:Y(p.prose), r:10, tabindex:0});
+    const show = () => {
+      const b = hit.getBoundingClientRect();
+      tip.textContent = group.map(q => q.name).join("\n") + `\n${p.verse} verse, ${p.prose} prose`;
+      tip.style.display = "block";
+      tip.style.left = Math.min(b.right + 6, innerWidth - tip.offsetWidth - 8) + "px";
+      tip.style.top = b.top + "px";
+    };
+    hit.onmouseenter = hit.onfocus = show;
+    hit.onmouseleave = hit.onblur = () => tip.style.display = "none";
+  }
+}
+document.getElementById("spread").onchange = e => draw(e.target.checked);
+draw(false);
+let drawn = W;
+addEventListener("resize", () => {
+  if (svg.clientWidth !== drawn) { draw(document.getElementById("spread").checked); drawn = W; }
+});
+</script>
+</body>
+</html>

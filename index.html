@@ -44,7 +44,7 @@
   [data-g="0"] { background:#555; } [data-g="3"] { background:#8a6a2a; }
   [data-g="4"] { background:#4d6b3a; } [data-g="5"] { background:#2f5a73; }
   .sched { display:block; padding:.6rem; text-align:center; color:#7a2e2e; font-size:1rem; }
-  #schedule { flex:1; min-height:0; display:flex; flex-direction:column; color:#4a2020; --review:#a33c3c; --new:#a87a10; }
+  #schedule { flex:1 0 auto; color:#4a2020; --review:#a33c3c; --new:#a87a10; }
   #schedule header { display:flex; align-items:center; color:#7a2e2e; }
   #sback { border:0; background:none; font-size:2rem; color:inherit; padding:.5rem 1.25rem; }
   #legend { margin-left:auto; padding-right:.75rem; display:flex; gap:.9rem; font-size:.85rem; color:#4a2020; }
@@ -58,13 +58,9 @@
   #days .bar i:first-child { border-radius:3px 3px 0 0; }
   #days .today { background:#7a2e2e1a; } #days .today small { font-weight:700; }
   #days .show { align-self:stretch; background:#7a2e2e; color:#fff; }
-  #days .off { opacity:.25; }
-  #days .on { box-shadow:inset 0 0 0 2px #7a2e2e; }
-  #picked { min-height:2.6rem; display:flex; align-items:center; justify-content:center; gap:.75rem; padding:.3rem .75rem; text-align:center; text-wrap:balance; }
-  #hear { flex:none; border:1px solid #7a2e2e; border-radius:.4rem; padding:.4rem .7rem; background:none; color:#7a2e2e; font-size:1rem; }
-  #lines { flex:1; min-height:7rem; overflow:auto; align-content:start; display:grid; grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr)); gap:4px; padding:2px .5rem .75rem; }
-  #lines button { height:2.5rem; border:1px solid #7a2e2e55; border-radius:.35rem; background:none; color:inherit; font-size:.95rem; font-variant-numeric:tabular-nums; }
-  #lines .on { background:#7a2e2e; border-color:#7a2e2e; color:#fff; }
+  #about { max-width:32rem; margin:0 auto; padding:1rem 1rem 1.5rem; font-size:.95rem; line-height:1.4; }
+  #about h2 { margin:0 0 .25rem; font-size:1rem; color:#7a2e2e; } #about p { margin:0 0 .9rem; }
+  #about ul { margin:0; padding-left:1.1rem; } #about li { margin-bottom:.3rem; }
   #share { border:0; padding:0; background:none; color:#7a2e2e; font-size:1em; text-decoration:underline; }
   #ask { flex:1; display:flex; flex-direction:column; justify-content:center; gap:.75rem; max-width:26rem; margin:0 auto; padding:1.25rem; color:#4a2020; }
   #ask h1 { margin:0; font-size:1.5rem; color:#7a2e2e; text-wrap:balance; } #ask p { margin:0; line-height:1.4; }
@@ -94,8 +90,15 @@
   <header><button id="sback" aria-label="Back">←</button><b id="sname"></b>
     <div id="legend"><span><i style="background:var(--new)"></i>New</span><span><i style="background:var(--review)"></i>Review</span></div></header>
   <div id="days"></div>
-  <div id="picked" role="status"><span id="says"></span><button id="hear">▶ Hear it</button></div>
-  <div id="lines" role="group" aria-label="Cards in script order"></div>
+  <section id="about">
+    <h2>What this shows</h2>
+    <p>About how many cards you’ll have each day until the show. <span id="basis"></span></p>
+    <h2>What would change it</h2>
+    <ul>
+      <li>Miss fewer cards, and the days ahead get lighter. Miss more, and they get heavier.</li>
+      <li>Skip a day, and its reviews are added to the next day you practice.</li>
+    </ul>
+  </section>
 </main>
 <script src="anki.js?v=7becb593"></script>
 <script src="backup.js?v=eb260207"></script>
@@ -251,8 +254,8 @@ function drawDone() {
     : 'on ' + day.toLocaleDateString('en-US', soon.days < 7 ? {weekday:'long'} : {month:'long', day:'numeric'});
   $('top').replaceChildren(add('span', '✓'), add('b', 'Done for today'), ...(soon ? [add('small', `${cards(soon.cards)} ${when}`)] : []), ...scheduleLink(part));
 }
-// --- The schedule: every day to the show, and which cards come up on each ---
-let view = 'practice', plan = [], picked = null, cameFrom = '';
+// --- The schedule: about how many cards come up each day to the show ---
+let view = 'practice', plan = [], cameFrom = '';
 const beforeShow = () => Anki.dayOf(now()) < Anki.SHOW;
 function scheduleLink(p) {
   if (!beforeShow()) return [];
@@ -264,14 +267,14 @@ const dateOf = (day, options) => new Date(day * 864e5).toLocaleDateString('en-US
 const longDate = day => dateOf(day, {weekday:'long', month:'long', day:'numeric'});
 function drawSchedule() {
   key = keyOf(part); seen = localStorage.getItem(key);
-  deck = load(part); plan = Anki.forecast(deck, now()); picked = null;
+  deck = load(part); plan = Anki.forecast(deck, now());
   $('sname').textContent = part.name;
   const today = Anki.dayOf(now()), finished = deck.finished || [], most = Math.max(1, ...plan.map(d => d.cards.length));
   const sunday = day => day - (day + 4) % 7;   // day 0 was a Thursday
   const cells = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => add('span', d));
   for (let day = sunday(Math.min(today, ...finished)); day <= Anki.SHOW; day++) {
     const d = plan.find(x => x.day === day), date = day === today ? 'Today' : dateOf(day, new Date(day * 864e5).getUTCDate() === 1 ? {month:'short', day:'numeric'} : {day:'numeric'});
-    const cell = document.createElement(d ? 'button' : 'div');
+    const cell = document.createElement('div');
     cell.append(add('small', date));
     if (day === Anki.SHOW) { cell.className = 'show'; cell.append(add('b', 'Show')); }
     else if (!d) cell.append(add('b', finished.includes(day) ? '✓' : ''));
@@ -284,52 +287,18 @@ function drawSchedule() {
         bar.append(mark);
       }
       cell.append(add('b', n || (day === today ? '✓' : '–')), bar);
-      cell.dataset.day = day;
+      cell.setAttribute('role', 'img');
       cell.classList.toggle('today', day === today);
       cell.setAttribute('aria-label', `${longDate(day)}: ${cards(n)}${d.fresh ? `, ${d.fresh} new` : ''}`);
     }
     cells.push(cell);
   }
   $('days').replaceChildren(...cells);
-  $('lines').replaceChildren(...Array.from({length: part.n}, (_, i) => {
-    const b = add('button', i + 1);
-    b.dataset.card = i; b.setAttribute('aria-label', `Card ${i + 1}`);
-    return b;
-  }));
-  $('lines').scrollTop = 0;
-  drawPicked();
+  const miss = `about ${Math.round(100 * Anki.missRate(deck))}% of your reviews`;
+  const reviewed = (deck.tally || {}).seen || Anki.roughTally(deck).seen;
+  $('basis').textContent = reviewed ? `It expects you to miss ${miss}, going by your practice so far.`
+    : `It guesses you’ll miss ${miss}, and adjusts as you practice.`;
 }
-// Picking a card marks its days; picking a day marks its cards.
-function drawPicked() {
-  const {card, day} = picked || {}, on = plan.find(d => d.day === day);
-  for (const el of $('days').querySelectorAll('[data-day]')) {
-    const has = card !== undefined && plan.find(d => d.day === +el.dataset.day).cards.includes(card);
-    el.classList.toggle('on', has || +el.dataset.day === day);
-    el.classList.toggle('off', card !== undefined && !has);
-    el.setAttribute('aria-pressed', +el.dataset.day === day);
-  }
-  for (const el of $('lines').children) {
-    const is = +el.dataset.card === card || !!on && on.cards.includes(+el.dataset.card);
-    el.classList.toggle('on', is); el.setAttribute('aria-pressed', is);
-  }
-  // A day's cards may be out of sight in a long part.
-  const first = on && $('lines').querySelector('.on');
-  if (first) $('lines').scrollTop = first.offsetTop - $('lines').offsetTop - 4;
-  $('hear').classList.toggle('hidden', card === undefined);
-  const times = plan.filter(d => d.cards.includes(card)).length;
-  $('says').textContent = card !== undefined ? `Card ${card + 1}: on about ${times} day${times === 1 ? '' : 's'} before the show`
-    : on ? `${dateOf(day, {weekday:'short', month:'short', day:'numeric'})}: ${cards(on.cards.length)}${on.fresh ? `, ${on.fresh} new` : ''}`
-    : `If you miss about ${Math.round(100 * Anki.missRate(deck))}% of reviews. Tap a card to see its likely days.`;
-}
-$('schedule').onclick = e => {
-  const el = e.target.closest('[data-card], [data-day]');
-  if (!el) return;
-  stop();
-  const pick = el.dataset.card ? {card: +el.dataset.card} : {day: +el.dataset.day};
-  picked = picked && picked.card === pick.card && picked.day === pick.day ? null : pick;
-  drawPicked();
-};
-$('hear').onclick = () => { stop(); audio = new Audio(`audio/${part.id}/${idsOf(part)[picked.card]}l.mp3`); audio.play().catch(()=>{}); };
 $('sback').onclick = () => go(cameFrom);
 const btns = () => [...document.querySelectorAll('#bottom [data-g]')];
 function next(autoplay) {

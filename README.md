@@ -31,8 +31,8 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   expecting some reviews to be missed, and is redone each time it opens. It starts by guessing 50% missed, and moves to the
   person's own rate as they practice (`tally` in their progress: reviews graded, and how many were Again; it is not in the
   address). For practice from before there was a tally, or if storage is lost, the rate is worked out roughly from each card's
-  misses and current wait (`roughTally`), until the tally covers half as many reviews. Which reviews are missed is made up, so the days are likely, not certain. Tapping a card
-  marks its days; tapping a day marks its cards. Days when every card was finished get a ✓, kept from this version on.
+  misses and current wait (`roughTally`), until the tally covers half as many reviews. Which reviews are missed is made up, so the daily numbers are
+  approximate. Below the calendar, the page says what the forecast assumes and what would change it. Days when every card was finished get a ✓, kept from this version on.
 - The ↻ button replays the cue without revealing the lines. Top area replays the current clip. The big bottom area flips the card and plays the line. After
   a flip the bottom splits into four grade buttons (Again / Hard / Good / Easy). Grading plays the
   next cue.

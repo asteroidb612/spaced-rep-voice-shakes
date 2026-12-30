@@ -21,15 +21,25 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   cover, out of every line in the part). The middles of long speeches have no card, so the lines bar
   can't fill up; that share of it is hatched. In `parts.json`, `cues` is the number of regular cards,
   `lines` has a count per card and `total` is the part's real line count.
+- The picker and the practice screen show how many cards are **left today**. As in Anki, a new card counts until it
+  has had its second Good (or an Easy), and a review card until its first. When none are left, the app says "Done for
+  today" and how many cards come next, and when.
+- With the answer, the app says where the card stands (first time, still learning, missed earlier, or a review and when
+  it was last heard). Each grade button says what it will do: "Once more today" (how many more Goods the card needs
+  today), "Done until tomorrow" or "Done for 4 days".
+- **See schedule** (`#<part>/schedule`) is a calendar from today to the show. The app's own scheduler plays out every day,
+  as if each card is graded Good, so the numbers are a forecast and are redone each time it opens. Tapping a card
+  marks its days; tapping a day marks its cards. Days when every card was finished get a ✓, kept from this version on.
 - The ↻ button replays the cue without revealing the lines. Top area replays the current clip. The big bottom area flips the card and plays the line. After
   a flip the bottom splits into four grade buttons (Again / Hard / Good / Easy). Grading plays the
   next cue.
 - Card order and scheduling follow Anki 26.11 with its default deck options, in `anki.js`: SM-2 (FSRS
   is off by default), 20 new cards and 200 reviews a day, learning steps of 1 and 10 minutes, new
   cards mixed in with reviews, and days that start at 4am. Each character is its own deck. There
-  are two additions for performance day, February 1, 2027 (`SHOW`). Until then no card waits longer
-  than half the days left, and late starters get more than 20 new cards a day if needed to meet them
-  all before the show (aiming for about 10 days before, when there is time). Run the tests with
+  are three additions for performance day, February 1, 2027 (`SHOW`). Until then no card waits longer
+  than half the days left (or 5 days, once that is more), so each is heard in the last five days, and late starters get more than 20 new cards a day if needed to meet them
+  all before the show (aiming for about 10 days before, when there is time).
+  And the 200-card limit is lifted for the last seven days, so nothing is held back. Run the tests with
   `node --test anki.test.js`.
 - Browsers may keep files for 10 minutes. The `?v=` on `anki.js` in `index.html` is a hash of the file,
   so the two never mismatch; after changing `anki.js`, run the tests and they print the new value.

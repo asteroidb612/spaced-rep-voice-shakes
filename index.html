@@ -9,8 +9,9 @@
   body { background:#f4f1ea; display:flex; flex-direction:column; font-family:system-ui,sans-serif; -webkit-tap-highlight-color:transparent; user-select:none; }
   button { font-family:inherit; cursor:pointer; }
   #parts { margin:0; padding:.75rem; display:grid; grid-template-columns:repeat(auto-fill,minmax(10rem,1fr)); gap:.5rem; }
-  #parts button { border:0; border-radius:.5rem; padding:1rem .5rem; font-size:1.1rem; color:#fff; background:#7a2e2e; }
+  #parts button { width:100%; border:0; border-radius:.5rem; padding:1rem .5rem; font-size:1.1rem; color:#fff; background:#7a2e2e; }
   .stats { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:.15rem .5rem; font-size:.8rem; }
+  #parts .left { display:block; margin-top:.25rem; font-size:.95rem; }
   #parts .stats { margin-top:.6rem; padding:0 .4rem; }
   #bar .stats { margin-left:auto; width:11rem; padding-right:.5rem; }
   .track { display:flex; justify-content:space-between; height:.35rem; border-radius:.2rem; background:#0003; overflow:hidden; }
@@ -24,15 +25,46 @@
   #bar { display:flex; align-items:center; gap:.75rem; padding:.5rem; color:#7a2e2e; }
   #back { border:0; background:none; font-size:2rem; color:inherit; padding:0 .75rem; }
   #top { flex:1; display:grid; place-items:center; font-size:4rem; color:#7a2e2e55; }
+  #top { align-content:center; gap:.4rem; text-align:center; }
+  #top b, #top small { color:#7a2e2e; } #top b { font-size:1.3rem; } #top small { font-size:1.05rem; }
+  #top.done { color:#7a2e2e; } #top.done b { font-size:1.6rem; }
+  #who span, #who b { display:block; } #who b { font-size:.95rem; white-space:nowrap; }
   #cue { margin:0 .75rem 1rem; padding:.6rem; border:2px solid #7a2e2e; border-radius:.5rem; background:none; color:#7a2e2e; font-size:2rem; }
   #bottom { height:40vh; min-height:8rem; display:flex; }
   #bottom button { flex:1; border:0; font-size:2.5rem; color:#fff; border-radius:0; }
   #bottom span, #bottom b, #bottom small { display:block; }
   #bottom b { font-size:1.1rem; margin-top:.4rem; }
   #bottom small { font-size:.8rem; margin-top:.15rem; }
+  #bottom [data-g] { padding:0; font-size:1rem; line-height:1.3; }
+  #bottom [data-g] b { margin:0; font-size:1.3rem; font-weight:600; letter-spacing:-.01em; }
+  #bottom [data-g] small { margin:0; font-size:.8rem; }
+  #bottom [data-g] .next { white-space:pre; font-size:min(.95rem, 4.1vw); font-weight:500; }
+  #bottom .next::before { content:''; display:block; width:1.5rem; margin:.9rem auto; border-top:1px solid #fff8; }
   #flip { background:#7a2e2e; }
   [data-g="0"] { background:#555; } [data-g="3"] { background:#8a6a2a; }
   [data-g="4"] { background:#4d6b3a; } [data-g="5"] { background:#2f5a73; }
+  .sched { display:block; padding:.6rem; text-align:center; color:#7a2e2e; font-size:1rem; }
+  #schedule { flex:1; min-height:0; display:flex; flex-direction:column; color:#4a2020; --review:#a33c3c; --new:#a87a10; }
+  #schedule header { display:flex; align-items:center; color:#7a2e2e; }
+  #sback { border:0; background:none; font-size:2rem; color:inherit; padding:.5rem 1.25rem; }
+  #legend { margin-left:auto; padding-right:.75rem; display:flex; gap:.9rem; font-size:.85rem; color:#4a2020; }
+  #legend i { display:inline-block; width:.65rem; height:.65rem; margin-right:.3rem; border-radius:.15rem; }
+  #days { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; padding:0 .5rem; }
+  #days > * { min-width:0; padding:.2rem 0 0; border:0; border-radius:.35rem; background:none; color:inherit; font-size:.7rem; text-align:center; }
+  #days small { display:block; font-size:.7rem; line-height:1; white-space:nowrap; }
+  #days b { display:block; font-size:.95rem; font-weight:600; line-height:1.25; font-variant-numeric:tabular-nums; }
+  #days .bar { display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:2px; height:1.7rem; border-bottom:1px solid #4a202033; }
+  #days .bar i { width:1.1rem; flex:none; }
+  #days .bar i:first-child { border-radius:3px 3px 0 0; }
+  #days .today { background:#7a2e2e1a; } #days .today small { font-weight:700; }
+  #days .show { align-self:stretch; background:#7a2e2e; color:#fff; }
+  #days .off { opacity:.25; }
+  #days .on { box-shadow:inset 0 0 0 2px #7a2e2e; }
+  #picked { min-height:2.6rem; display:flex; align-items:center; justify-content:center; gap:.75rem; padding:.3rem .75rem; text-align:center; text-wrap:balance; }
+  #hear { flex:none; border:1px solid #7a2e2e; border-radius:.4rem; padding:.4rem .7rem; background:none; color:#7a2e2e; font-size:1rem; }
+  #lines { flex:1; min-height:7rem; overflow:auto; align-content:start; display:grid; grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr)); gap:4px; padding:2px .5rem .75rem; }
+  #lines button { height:2.5rem; border:1px solid #7a2e2e55; border-radius:.35rem; background:none; color:inherit; font-size:.95rem; font-variant-numeric:tabular-nums; }
+  #lines .on { background:#7a2e2e; border-color:#7a2e2e; color:#fff; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -41,23 +73,30 @@
 <p id="key" class="hidden"><span class="uncovered"></span>Middles of long speeches. This app doesn't practice them.</p>
 <footer id="links"class="hidden"><a href="memorize.html">Memorizing help</a><a href="todo.html">To-do list</a></footer>
 <main id="practice" class="hidden">
-  <div id="bar"><button id="back" aria-label="Characters">←</button><span id="name"></span><div id="mine" class="stats"></div></div>
+  <div id="bar"><button id="back" aria-label="Characters">←</button><div id="who"><span id="name"></span><b id="left"></b></div><div id="mine" class="stats"></div></div>
   <div id="top" aria-label="Replay">🔊</div>
   <button id="cue" aria-label="Replay cue">↻ 🔊</button>
   <div id="bottom">
     <button id="flip"><span aria-hidden="true">▶</span><b>Show</b><small>Hear your line</small></button>
-    <button data-g="0" class="hidden"><span aria-hidden="true">↺</span><b>Again</b><small>Missed it</small></button>
-    <button data-g="3" class="hidden"><span aria-hidden="true">✓</span><b>Hard</b><small>Barely got it</small></button>
-    <button data-g="4" class="hidden"><span aria-hidden="true">✓✓</span><b>Good</b><small>Got it</small></button>
-    <button data-g="5" class="hidden"><span aria-hidden="true">★</span><b>Easy</b><small>No effort</small></button>
+    <button data-g="0" class="hidden"><b>Again</b><small>Missed it</small><small class="next"></small></button>
+    <button data-g="3" class="hidden"><b>Hard</b><small>Barely got it</small><small class="next"></small></button>
+    <button data-g="4" class="hidden"><b>Good</b><small>Got it</small><small class="next"></small></button>
+    <button data-g="5" class="hidden"><b>Easy</b><small>No effort</small><small class="next"></small></button>
   </div>
 </main>
-<script src="anki.js?v=4e93530c"></script>
+<main id="schedule" class="hidden">
+  <header><button id="sback" aria-label="Back">←</button><b id="sname"></b>
+    <div id="legend"><span><i style="background:var(--new)"></i>New</span><span><i style="background:var(--review)"></i>Review</span></div></header>
+  <div id="days"></div>
+  <div id="picked" role="status"><span id="says"></span><button id="hear">▶ Hear it</button></div>
+  <div id="lines" role="group" aria-label="Cards in script order"></div>
+</main>
+<script src="anki.js?v=f22db47f"></script>
 <script>
 const $ = id => document.getElementById(id);
 let parts = [], part = null, key = '', deck = null, queue = null, cur = -1, side = 'c', audio = new Audio();
 const now = () => Date.now() / 1000;
-const save = () => localStorage.setItem(key, JSON.stringify({cards: deck.cards, today: deck.today}));
+const save = () => localStorage.setItem(key, JSON.stringify({cards: deck.cards, today: deck.today, finished: deck.finished}));
 const stop = () => audio.pause();
 const play = (clip = side) => { stop(); audio = new Audio(`audio/${part.id}/${cur}${clip}.mp3`); audio.play().catch(()=>{}); };
 // anki.js decides the card order and when each card comes back.
@@ -86,14 +125,123 @@ function drawStats(box, p, saved) {
     return [name, track, count];
   }));
 }
+const cards = n => `${n} card${n === 1 ? '' : 's'}`;
+const leftText = n => n ? `${n} left today` : 'Done for today ✓';
+const add = (tag, text) => Object.assign(document.createElement(tag), {textContent: text});
+// Part of each wait is random. Roll once per card, so the buttons say what will really happen.
+let rolls = [];
+const sameRolls = () => { let k = 0; return () => rolls[k++ % rolls.length]; };
+// With the answer: where this card stands, and on each button, what that grade will do.
+function drawStatus() {
+  const {kind, days} = Anki.status(deck, cur, now());
+  const heard = days > 1 ? `, last heard ${days} days ago` : days === 1 ? ', last heard yesterday' : '';
+  const text = {new: 'First time seeing this', learning: 'Still learning this', missed: 'You missed this earlier', review: 'Review' + heard}[kind];
+  $('top').replaceChildren(add('span', '🔊'), add('b', text));
+  rolls = Array.from({length: 8}, Math.random);
+  Anki.preview(deck, queue, cur, now(), sameRolls).forEach(({more, days}, i) => {
+    btns()[i].querySelector('.next').textContent = more ? `${more === 1 ? 'Once' : 'Twice'} more\ntoday`
+      : days === 1 ? 'Done until\ntomorrow' : `Done for\n${days} days`;
+  });
+}
+// The end of the day's cards: say so, and say when there are more.
+function drawDone() {
+  const soon = Anki.upcoming(deck, now()), day = new Date();
+  day.setTime((now() - 4*3600) * 1000);   // days change at 4am
+  if (soon) day.setDate(day.getDate() + soon.days);
+  const when = !soon ? '' : soon.days === 1 ? 'tomorrow'
+    : 'on ' + day.toLocaleDateString('en-US', soon.days < 7 ? {weekday:'long'} : {month:'long', day:'numeric'});
+  $('top').replaceChildren(add('span', '✓'), add('b', 'Done for today'), ...(soon ? [add('small', `${cards(soon.cards)} ${when}`)] : []), ...scheduleLink(part));
+}
+// --- The schedule: every day to the show, and which cards come up on each ---
+let view = 'practice', plan = [], picked = null, cameFrom = '';
+const beforeShow = () => Anki.dayOf(now()) < Anki.SHOW;
+function scheduleLink(p) {
+  if (!beforeShow()) return [];
+  const a = add('a', 'See schedule');
+  a.className = 'sched'; a.href = `#${p.id}/schedule`; a.setAttribute('aria-label', `See ${p.name} schedule`);
+  return [a];
+}
+const dateOf = (day, options) => new Date(day * 864e5).toLocaleDateString('en-US', {timeZone:'UTC', ...options});
+const longDate = day => dateOf(day, {weekday:'long', month:'long', day:'numeric'});
+function drawSchedule() {
+  deck = load(part); plan = Anki.forecast(deck, now()); picked = null;
+  $('sname').textContent = part.name;
+  const today = Anki.dayOf(now()), finished = deck.finished || [], most = Math.max(1, ...plan.map(d => d.cards.length));
+  const sunday = day => day - (day + 4) % 7;   // day 0 was a Thursday
+  const cells = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => add('span', d));
+  for (let day = sunday(Math.min(today, ...finished)); day <= Anki.SHOW; day++) {
+    const d = plan.find(x => x.day === day), date = day === today ? 'Today' : dateOf(day, new Date(day * 864e5).getUTCDate() === 1 ? {month:'short', day:'numeric'} : {day:'numeric'});
+    const cell = document.createElement(d ? 'button' : 'div');
+    cell.append(add('small', date));
+    if (day === Anki.SHOW) { cell.className = 'show'; cell.append(add('b', 'Show')); }
+    else if (!d) cell.append(add('b', finished.includes(day) ? '✓' : ''));
+    else {
+      const n = d.cards.length, bar = document.createElement('span');
+      bar.className = 'bar';
+      for (const [count, color] of [[d.fresh, 'new'], [n - d.fresh, 'review']]) if (count) {
+        const mark = document.createElement('i');
+        mark.style.cssText = `height:${Math.max(2, Math.round(24 * count / most))}px;background:var(--${color})`;
+        bar.append(mark);
+      }
+      cell.append(add('b', n || (day === today ? '✓' : '–')), bar);
+      cell.dataset.day = day;
+      cell.classList.toggle('today', day === today);
+      cell.setAttribute('aria-label', `${longDate(day)}: ${cards(n)}${d.fresh ? `, ${d.fresh} new` : ''}`);
+    }
+    cells.push(cell);
+  }
+  $('days').replaceChildren(...cells);
+  $('lines').replaceChildren(...Array.from({length: part.n}, (_, i) => {
+    const b = add('button', i + 1);
+    b.dataset.card = i; b.setAttribute('aria-label', `Card ${i + 1}`);
+    return b;
+  }));
+  $('lines').scrollTop = 0;
+  drawPicked();
+}
+// Picking a card marks its days; picking a day marks its cards.
+function drawPicked() {
+  const {card, day} = picked || {}, on = plan.find(d => d.day === day);
+  for (const el of $('days').querySelectorAll('[data-day]')) {
+    const has = card !== undefined && plan.find(d => d.day === +el.dataset.day).cards.includes(card);
+    el.classList.toggle('on', has || +el.dataset.day === day);
+    el.classList.toggle('off', card !== undefined && !has);
+    el.setAttribute('aria-pressed', +el.dataset.day === day);
+  }
+  for (const el of $('lines').children) {
+    const is = +el.dataset.card === card || !!on && on.cards.includes(+el.dataset.card);
+    el.classList.toggle('on', is); el.setAttribute('aria-pressed', is);
+  }
+  // A day's cards may be out of sight in a long part.
+  const first = on && $('lines').querySelector('.on');
+  if (first) $('lines').scrollTop = first.offsetTop - $('lines').offsetTop - 4;
+  $('hear').classList.toggle('hidden', card === undefined);
+  const times = plan.filter(d => d.cards.includes(card)).length;
+  $('says').textContent = card !== undefined ? `Card ${card + 1}: on ${times} day${times === 1 ? '' : 's'} before the show`
+    : on ? `${dateOf(day, {weekday:'short', month:'short', day:'numeric'})}: ${cards(on.cards.length)}${on.fresh ? `, ${on.fresh} new` : ''}`
+    : 'If you keep getting them right. Tap a card to see its days.';
+}
+$('schedule').onclick = e => {
+  const el = e.target.closest('[data-card], [data-day]');
+  if (!el) return;
+  stop();
+  const pick = el.dataset.card ? {card: +el.dataset.card} : {day: +el.dataset.day};
+  picked = picked && picked.card === pick.card && picked.day === pick.day ? null : pick;
+  drawPicked();
+};
+$('hear').onclick = () => { stop(); audio = new Audio(`audio/${part.id}/${picked.card}l.mp3`); audio.play().catch(()=>{}); };
+$('sback').onclick = () => { location.hash = cameFrom; };
 const btns = () => [...document.querySelectorAll('#bottom [data-g]')];
 function next(autoplay) {
   drawStats($('mine'), part, deck);
   if (queue.day !== Anki.dayOf(now())) queue = Anki.build(deck, now());
   const up = Anki.next(queue, now());
+  $('left').textContent = up < 0 ? '' : leftText(Anki.left(queue));
+  $('top').classList.toggle('done', up < 0);
+  $('top').setAttribute('aria-label', up < 0 ? 'Done for today' : 'Replay');
   btns().forEach(b => b.classList.add('hidden')); $('flip').classList.remove('hidden');
   $('cue').classList.toggle('hidden', up < 0);
-  if (up < 0) { cur = -1; stop(); $('flip').classList.add('hidden'); $('top').textContent = '✓'; return; }
+  if (up < 0) { cur = -1; stop(); $('flip').classList.add('hidden'); drawDone(); return; }
   cur = up; side = 'c'; $('top').textContent = '🔊';
   if (autoplay) play();
 }
@@ -104,21 +252,27 @@ const opened = () => JSON.parse(localStorage.getItem(OPENED) || '{}');
 function order() {
   const list = $('parts'), at = opened();
   const sorted = [...parts].sort((a,b) => (at[b.id]||0) - (at[a.id]||0));
-  list.append(...sorted.map(p => list.querySelector(`[data-id="${p.id}"]`)));
+  list.append(...sorted.map(p => list.querySelector(`[data-id="${p.id}"]`).parentElement));
   for (const p of parts) {
-    drawStats(list.querySelector(`[data-id="${p.id}"] .stats`), p, load(p));
+    const saved = load(p), button = list.querySelector(`[data-id="${p.id}"]`);
+    button.querySelector('.left').textContent = leftText(Anki.left(Anki.build(saved, now())));
+    drawStats(button.querySelector('.stats'), p, saved);
   }
 }
 // The address after # names the character, so each one can be bookmarked.
 function show(autoplay) {
   stop();
-  part = parts.find(p => p.id === location.hash.slice(1)) || null;
+  const [id, page] = location.hash.slice(1).split('/');
+  part = parts.find(p => p.id === id) || null;
+  view = part && page === 'schedule' && beforeShow() ? 'schedule' : 'practice';
+  $('schedule').classList.toggle('hidden', view !== 'schedule');
   $('parts').classList.toggle('hidden', !!part);
-  $('practice').classList.toggle('hidden', !part);
+  $('practice').classList.toggle('hidden', !part || view === 'schedule');
   $('links').classList.toggle('hidden', !!part);
   $('key').classList.toggle('hidden', !!part);
   document.title = part ? part.name : 'Macbeth';
   if (!part) return order();
+  if (view === 'schedule') { cur = -1; return drawSchedule(); }
   localStorage.setItem(OPENED, JSON.stringify({...opened(), [part.id]: Date.now()}));
   key = keyOf(part);
   deck = load(part);
@@ -126,15 +280,20 @@ function show(autoplay) {
   $('name').textContent = part.name;
   next(autoplay);
 }
-$('flip').onclick = () => { side = 'l'; $('flip').classList.add('hidden'); btns().forEach(b => b.classList.remove('hidden')); play(); };
+$('flip').onclick = () => { side = 'l'; $('flip').classList.add('hidden'); btns().forEach(b => b.classList.remove('hidden')); drawStatus(); play(); };
 $('top').onclick = () => { if (cur >= 0) play(); };
 $('cue').onclick = () => play('c');
-$('bottom').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; queue = Anki.answer(deck, queue, cur, [0, 3, 4, 5].indexOf(+b.dataset.g), now()); save(); next(true); };
+$('bottom').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; queue = Anki.answer(deck, queue, cur, [0, 3, 4, 5].indexOf(+b.dataset.g), now(), sameRolls());
+  // Days when every card was done get a ✓ on the schedule.
+  if (!Anki.left(queue)) deck.finished = [...new Set([...deck.finished || [], queue.day])];
+  save(); next(true); };
 $('back').onclick = () => { location.hash = ''; };
-window.onhashchange = () => show(true);
+window.onhashchange = e => { cameFrom = new URL(e.oldURL).hash.slice(1); show(true); };
 // When someone comes back to an open tab, reload it if the site has been published since, but not mid-card.
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
+  // It may be a new day, with new cards.
+  if (!part) order(); else if (view === 'schedule') { if (plan[0]?.day !== Anki.dayOf(now())) show(false); } else if (cur < 0) next(false);
   try {
     const live = Date.parse((await fetch(location.pathname, {method:'HEAD', cache:'no-store'})).headers.get('last-modified'));
     const busy = part && cur >= 0 && (side === 'l' || !audio.paused);
@@ -146,11 +305,14 @@ fetch('parts.json', {cache:'no-cache'}).then(r => r.json()).then(list => {
   for (const p of parts) {
     const b = document.createElement('button');
     const stats = document.createElement('div');
-    stats.className = 'stats';
-    b.append(p.name, stats);
+    const left = document.createElement('span');
+    stats.className = 'stats'; left.className = 'left';
+    b.append(p.name, left, stats);
     b.dataset.id = p.id;
     b.onclick = () => { location.hash = p.id; };
-    $('parts').append(b);
+    const box = document.createElement('div');
+    box.append(b, ...scheduleLink(p));
+    $('parts').append(box);
   }
   show(false);
 });

@@ -90,6 +90,92 @@ test('new card: Good, Good graduates to tomorrow; Easy to about 4 days', () => {
   const e = deck(1); A.answer(e, A.build(e, NOON), 0, 3, NOON, fixed(.5));
   assert.equal(e.cards[0].ivl, 4);
 });
+test('cards left today: Good finishes a review; a new card needs Good twice', () => {
+  const d = deck(2, {0: rev(T)});
+  let q = A.build(d, NOON);
+  assert.equal(A.left(q), 2);
+  q = A.answer(d, q, 0, 2, NOON, fixed(0));
+  assert.equal(A.left(q), 1);
+  q = A.answer(d, q, 1, 2, NOON + 5, fixed(0));
+  assert.deepEqual([A.left(q), A.next(q, NOON + 5)], [1, 1]);
+  q = A.answer(d, q, 1, 2, NOON + 10, fixed(0));
+  assert.deepEqual([A.left(q), A.next(q, NOON + 10)], [0, -1]);
+});
+test('cards left matches what is shown, and Again keeps the card in', () => {
+  const d = deck(1, {0: rev(T)});
+  let q = A.build(d, NOON);
+  q = A.answer(d, q, 0, 0, NOON, fixed(0));
+  assert.deepEqual([A.left(q), A.next(q, NOON)], [1, 0]);
+  assert.equal(A.left(A.build(d, NOON + 5)), 1);   // the same after reopening
+});
+test('where a card stands', () => {
+  const d = deck(2, {1: rev(T, 5, {mod: NOON - 3 * D})});
+  let q = A.build(d, NOON);
+  assert.deepEqual(A.status(d, 0, NOON), {kind: 'new', days: null});
+  assert.deepEqual(A.status(d, 1, NOON), {kind: 'review', days: 3});
+  q = A.answer(d, q, 0, 0, NOON, fixed(0));
+  assert.deepEqual(A.status(d, 0, NOON), {kind: 'learning', days: 0});
+  q = A.answer(d, q, 1, 0, NOON, fixed(0));
+  assert.deepEqual(A.status(d, 1, NOON), {kind: 'missed', days: 0});
+});
+test('no daily limit in the last week before the show', () => {
+  const on = left => {
+    const now = new Date(2027, 1, 1 - left, 12).getTime() / 1000, day = A.dayOf(now);
+    return A.left(A.build(deck(211, Object.fromEntries([...Array(211).keys()].map(i => [i, rev(day)]))), now));
+  };
+  assert.deepEqual([8, 7, 2, 1, 0].map(on), [200, 211, 211, 211, 200]);
+});
+test('the forecast to the show', () => {
+  for (const n of [46, 211]) {
+    const d = deck(n), before = JSON.stringify(d), days = A.forecast(d, NOON);
+    assert.equal(JSON.stringify(d), before);
+    assert.deepEqual([days[0].day, days.at(-1).day], [T, A.SHOW - 1]);
+    assert.deepEqual([days[0].cards.length, days[0].fresh], [20, 20]);
+    assert.equal(days.reduce((sum, x) => sum + x.fresh, 0), n);
+    // Every card is heard in the last five days, and those days are no busier than the learning days.
+    const busiest = list => Math.max(...list.map(x => x.cards.length));
+    assert.equal(new Set(days.slice(-5).flatMap(x => x.cards)).size, n);
+    assert.ok(busiest(days.slice(-10)) <= busiest(days.slice(0, -10)));
+    for (const x of days) assert.equal(new Set(x.cards).size, x.cards.length);
+  }
+  // Tomorrow's number is the one on the Done screen.
+  const d = deck(46); let q = A.build(d, NOON), up;
+  while ((up = A.next(q, NOON)) >= 0) q = A.answer(d, q, up, 2, NOON, fixed(.5));
+  const [today, tomorrow] = A.forecast(d, NOON);
+  assert.deepEqual([today.cards.length, {days: 1, cards: tomorrow.cards.length}], [0, A.upcoming(d, NOON)]);
+  assert.deepEqual(A.forecast(d, new Date(2027, 1, 1, 12).getTime() / 1000), []);
+});
+test('what each grade would do', () => {
+  const at = (cards, i = 0) => { const d = deck(1, cards); return A.preview(d, A.build(d, NOON), i, NOON, () => fixed(.5)); };
+  const learning = (left, relearn = false) => ({q: 'learn', relearn, left, due: NOON, ivl: relearn ? 1 : 0, ease: 2500, lapses: 0, mod: 1, ok: true});
+  assert.deepEqual(at({}), [{more: 2}, {more: 2}, {more: 1}, {days: 4}]);
+  assert.deepEqual(at({0: learning(1)}), [{more: 2}, {more: 1}, {days: 1}, {days: 4}]);
+  assert.deepEqual(at({0: learning(1, true)}), [{more: 1}, {more: 1}, {days: 1}, {days: 2}]);
+  assert.deepEqual(at({0: rev(T, 4)}).map(x => Object.keys(x)[0]), ['more', 'days', 'days', 'days']);
+});
+test('the preview comes true and changes nothing', () => {
+  let seed = 7;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let n = 0; n < 200; n++) for (const rating of [0, 1, 2, 3]) {
+    const d = deck(3, {0: rev(T - n % 4, 1 + n % 15), 1: rev(T + 5, 5)}), q = A.build(d, NOON), i = n % 2 ? 0 : 2;
+    const rolls = Array.from({length: 8}, rnd), same = () => { let k = 0; return () => rolls[k++ % 8]; };
+    const before = JSON.stringify([d, q]), told = A.preview(d, q, i, NOON, same)[rating];
+    assert.equal(JSON.stringify([d, q]), before);
+    A.answer(d, q, i, rating, NOON, same());
+    const c = d.cards[i];
+    assert.deepEqual(told, c.q === 'learn' ? {more: c.left} : {days: c.due - T});
+  }
+});
+test('the next day with cards', () => {
+  const d = deck(46);
+  let q = A.build(d, NOON), up;
+  while ((up = A.next(q, NOON)) >= 0) q = A.answer(d, q, up, 3, NOON, fixed(.5));
+  const before = JSON.stringify(d), next = A.upcoming(d, NOON);
+  assert.equal(JSON.stringify(d), before);
+  assert.deepEqual(next, {days: 1, cards: A.left(A.build(d, NOON + D))});
+  assert.deepEqual(A.upcoming(deck(1, {0: rev(T + 3)}), NOON), {days: 3, cards: 1});
+  assert.equal(A.upcoming(deck(0), NOON), null);
+});
 test('with only learning cards left, the same card is not shown twice running', () => {
   const d = deck(2); let q = A.build(d, NOON);
   q = A.answer(d, q, 0, 2, NOON, fixed(0));
@@ -113,9 +199,9 @@ test('old progress converts', () => {
   assert.equal(d.cards[3], undefined);
   assert.equal(d.today.new, 1);
 });
-test('before the show, no wait is longer than half the days left', () => {
+test('before the show, no wait is longer than half the days left, or 5 days', () => {
   const show = A.dayOf(new Date(2027, 1, 1, 12).getTime() / 1000);
-  assert.deepEqual([37, 10, 3, 2, 1].map(left => A.maxIvl(show - left)), [18, 5, 1, 1, 1]);
+  assert.deepEqual([37, 10, 3, 2, 1].map(left => A.maxIvl(show - left)), [18, 5, 5, 5, 5]);
   assert.equal(A.maxIvl(show), 36500);
   for (const x of [0, .5, .999]) for (const r of [1, 2, 3]) {
     const d = deck(1, {0: rev(T, 60)});
@@ -152,7 +238,7 @@ test('a month of daily practice stays consistent', () => {
       now += 15;
       assert.ok(++plays < 1000);
     }
-    assert.ok(d.today.new <= 20 && d.today.new + d.today.rev <= 200);
+    assert.ok(d.today.new <= 20 && (day >= 30 || d.today.new + d.today.rev <= 200));
     for (const [i, c] of Object.entries(d.cards)) if (c !== before[i] && c.q === 'review') assert.ok(c.due <= T + day + A.maxIvl(T + day));
     if (day === 10) assert.equal(Object.keys(d.cards).length, 211);
   }

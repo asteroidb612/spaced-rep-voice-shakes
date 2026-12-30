@@ -1,7 +1,7 @@
 // Card order and scheduling that follow Anki 26.11 with its default deck options:
 // the SM-2 scheduler (FSRS is off by default) with the load balancer on.
-// Two additions for the show: no wait is longer than half the days left (see maxIvl), and late
-// starters get more new cards a day (see newNeeded).
+// Three additions for the show: waits are capped so every card keeps coming back (see maxIvl), late
+// starters get more new cards a day (see newNeeded), and the last week has no daily limit (see limit).
 // Times are in seconds. Days are whole numbers that change at 4am local time.
 const Anki = (() => {
   const LEARN = [60, 600], RELEARN = [600], AHEAD = 1200;
@@ -15,7 +15,12 @@ const Anki = (() => {
 
   // Performance day: February 1, 2027. This works like Anki's own "maximum interval" option.
   const SHOW = Date.UTC(2027, 1, 1) / 864e5;
-  const maxIvl = day => day < SHOW ? Math.max(1, Math.floor((SHOW - day) / 2)) : MAX_IVL;
+  // Half the days left, but never under 5: a shorter cap would make the whole part due every day at
+  // the end. With 5, each card is heard once more in the last five days, spread across them.
+  const maxIvl = day => day < SHOW ? Math.max(5, Math.floor((SHOW - day) / 2)) : MAX_IVL;
+
+  // Nothing is held back in the last week, however many cards have piled up.
+  const limit = day => day < SHOW && SHOW - day <= 7 ? Infinity : REVIEWS_PER_DAY;
 
   // New cards needed today to meet them all about 10 days before the show.
   // With under 20 days left, the pace is set each day to finish in half the days left.
@@ -100,7 +105,7 @@ const Anki = (() => {
     for (const c of Object.values(deck.cards)) if (c.q === 'review' && c.due > latest) c.due = latest;
     const seen = [], fresh = [];
     for (let i = 0; i < deck.n; i++) deck.cards[i] ? seen.push({i, ...deck.cards[i]}) : fresh.push(i);
-    let room = Math.max(0, REVIEWS_PER_DAY - done.rev - done.new);
+    let room = Math.max(0, limit(day) - done.rev - done.new);
     const due = q => {
       const list = seen.filter(c => c.q === q && c.due <= day)
         .sort((a, b) => a.due - b.due || hash(a.i, a.mod) - hash(b.i, b.mod)).slice(0, room);
@@ -174,6 +179,47 @@ const Anki = (() => {
     return queue;
   }
 
+  // Cards still to finish today. Like Anki's counts, a card stays in until it has no more steps today.
+  const left = queue => queue.main.length + queue.learn.length;
+  // Where a card stands before it is graded. kind: 'new' | 'learning' | 'missed' | 'review'.
+  // days: how long ago it was last heard, or null if unknown.
+  function status(deck, i, now) {
+    const c = deck.cards[i];
+    return {kind: !c ? 'new' : c.q === 'review' ? 'review' : c.relearn ? 'missed' : 'learning',
+      days: c && c.mod ? dayOf(now) - dayOf(c.mod) : null};
+  }
+  // What each of the four grades would do: {more: Goods still needed today} or {days: until it returns}.
+  // Waits are partly random, so pass rnd = () => a function, and give answer() the same rolls to match.
+  function preview(deck, queue, i, now, rnd) {
+    return [0, 1, 2, 3].map(rating => {
+      const trial = structuredClone(deck);
+      answer(trial, structuredClone(queue), i, rating, now, rnd());
+      const c = trial.cards[i];
+      return c.q === 'learn' ? {more: c.left} : {days: c.due - dayOf(now)};
+    });
+  }
+  // The next day with cards to do: {days: 1, cards: 20} means 20 tomorrow. The deck is not changed.
+  function upcoming(deck, now) {
+    for (let days = 1, at = nextDayAt(now); days <= 60; days++, at = nextDayAt(at)) {
+      const cards = left(build(structuredClone(deck), at));
+      if (cards) return {days, cards};
+    }
+    return null;
+  }
+
+  // Every day from now to the show, if each card is graded Good when it comes up:
+  // [{day, cards: [card numbers], fresh: how many of them are new}]. The deck is not changed.
+  function forecast(deck, now) {
+    const trial = structuredClone(deck), days = [];
+    for (let at = now, day = dayOf(at); day < SHOW; at = nextDayAt(at), day = dayOf(at)) {
+      let queue = build(trial, at), up;
+      const cards = [...queue.main, ...queue.learn.map(e => e.i)].sort((a, b) => a - b);
+      days.push({day, cards, fresh: cards.filter(i => !trial.cards[i]).length});
+      while ((up = next(queue, at)) >= 0) queue = answer(trial, queue, up, 2, at, () => .5);
+    }
+    return days;
+  }
+
   // Progress saved by the site's earlier scheduler: {i: {ef, reps, interval, due, first}}, in milliseconds.
   function convert(old, n, now) {
     const deck = {n, cards: {}, today: {day: dayOf(now), new: 0, rev: 0}};
@@ -187,6 +233,6 @@ const Anki = (() => {
     }
     return deck;
   }
-  return {maxIvl, newNeeded, build, next, answer, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
+  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
 })();
 if (typeof module !== 'undefined') module.exports = Anki;

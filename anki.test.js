@@ -153,6 +153,22 @@ test('the forecast to the show', () => {
   assert.deepEqual([today.cards.length, {days: 1, cards: tomorrow.cards.length}], [0, A.upcoming(d, NOON)]);
   assert.deepEqual(A.forecast(d, new Date(2027, 1, 1, 12).getTime() / 1000), []);
 });
+test('the forecast expects misses, at the rate this person makes them', () => {
+  const d = deck(3, {0: rev(T), 1: rev(T)});
+  assert.equal(A.missRate(d), .5);
+  assert.equal(A.missRate({...d, tally: {seen: 20, missed: 2}}), .3);   // 20 reviews count as much as the guess
+  let q = A.build(d, NOON);
+  q = A.answer(d, q, 0, 0, NOON, fixed(0));
+  q = A.answer(d, q, 0, 2, NOON + 600, fixed(0));   // relearning it is not another review
+  q = A.answer(d, q, 1, 2, NOON + 605, fixed(0));
+  A.answer(d, q, 2, 0, NOON + 610, fixed(0));       // nor is a new card
+  assert.deepEqual(d.tally, {seen: 2, missed: 1});
+  const total = missed => A.forecast({...deck(211), tally: {seen: 1000, missed}}, NOON).reduce((sum, x) => sum + x.cards.length, 0);
+  const totals = [0, 300, 500].map(total);
+  console.log(`cards to the show, missing 0%, 30%, 50%: ${totals}`);
+  assert.ok(totals[0] < totals[1] && totals[1] < totals[2]);
+  assert.deepEqual(A.forecast(deck(211), NOON), A.forecast(deck(211), NOON));
+});
 test('what each grade would do', () => {
   const at = (cards, i = 0) => { const d = deck(1, cards); return A.preview(d, A.build(d, NOON), i, NOON, () => fixed(.5)); };
   const learning = (left, relearn = false) => ({q: 'learn', relearn, left, due: NOON, ivl: relearn ? 1 : 0, ease: 2500, lapses: 0, mod: 1, ok: true});

@@ -92,7 +92,8 @@ const Anki = (() => {
     return (h ^ h >>> 16) >>> 0;
   }
 
-  // deck: {n, cards: {i: card}, today: {day, new, rev}, newPerDay: optional, instead of NEW_PER_DAY}
+  // deck: {n, cards: {i: card}, today: {day, new, rev}, newPerDay: optional, instead of NEW_PER_DAY,
+  //        tally: {seen, missed}, all reviews so far and how many were graded Again}
   // card: {q: 'learn' | 'daylearn' | 'review', relearn, left, due, ivl, ease, lapses, mod, ok}
   // due is a time for 'learn' and a day for the others. A card with no entry is new.
   function counts(deck, day) {
@@ -140,6 +141,8 @@ const Anki = (() => {
     else if (c.q !== 'learn') done.rev++;
     let delay = null;
     if (c.q === 'review') {
+      const {seen, missed} = deck.tally || {seen: 0, missed: 0};
+      deck.tally = {seen: seen + 1, missed: missed + (rating === 0)};
       if (rating === 0) {
         c.lapses++;
         if (isLeech(c.lapses)) c.leech = true;
@@ -207,15 +210,23 @@ const Anki = (() => {
     return null;
   }
 
-  // Every day from now to the show, if each card is graded Good when it comes up:
+  // The share of reviews this person misses. It starts as a guess of 50%, which counts as much as
+  // 20 reviews, so their own results soon outweigh it.
+  function missRate(deck) {
+    const {seen, missed} = deck.tally || {seen: 0, missed: 0};
+    return (missed + 10) / (seen + 20);
+  }
+  // Every day from now to the show, if reviews are missed at this person's rate and then relearned:
   // [{day, cards: [card numbers], fresh: how many of them are new}]. The deck is not changed.
+  // Which reviews are missed is made up, but by a hash, so the forecast is the same each time it opens.
   function forecast(deck, now) {
-    const trial = structuredClone(deck), days = [];
+    const trial = structuredClone(deck), days = [], rate = missRate(deck);
+    const grade = (i, day) => (trial.cards[i] || {}).q === 'review' && hash(i, day) / 2**32 < rate ? 0 : 2;
     for (let at = now, day = dayOf(at); day < SHOW; at = nextDayAt(at), day = dayOf(at)) {
       let queue = build(trial, at), up;
       const cards = [...queue.main, ...queue.learn.map(e => e.i)].sort((a, b) => a - b);
       days.push({day, cards, fresh: cards.filter(i => !trial.cards[i]).length});
-      while ((up = next(queue, at)) >= 0) queue = answer(trial, queue, up, 2, at, () => .5);
+      while ((up = next(queue, at)) >= 0) queue = answer(trial, queue, up, grade(up, day), at, () => .5);
     }
     return days;
   }
@@ -233,6 +244,6 @@ const Anki = (() => {
     }
     return deck;
   }
-  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
+  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, missRate, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
 })();
 if (typeof module !== 'undefined') module.exports = Anki;

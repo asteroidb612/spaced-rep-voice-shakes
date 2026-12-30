@@ -96,16 +96,43 @@
 const $ = id => document.getElementById(id);
 let parts = [], part = null, key = '', deck = null, queue = null, cur = -1, side = 'c', audio = new Audio();
 const now = () => Date.now() / 1000;
-const save = () => localStorage.setItem(key, JSON.stringify({cards: deck.cards, today: deck.today, finished: deck.finished}));
 const stop = () => audio.pause();
-const play = (clip = side) => { stop(); audio = new Audio(`audio/${part.id}/${cur}${clip}.mp3`); audio.play().catch(()=>{}); };
+const play = (clip = side) => { stop(); audio = new Audio(`audio/${part.id}/${idsOf(part)[cur]}${clip}.mp3`); audio.play().catch(()=>{}); };
 // anki.js decides the card order and when each card comes back.
 const keyOf = p => p.id + '.audio.v3';
 // Progress from before the switch to Anki's scheduling is under v2. It is read once and left alone.
+const stored = p => JSON.parse(localStorage.getItem(keyOf(p)))
+  || Anki.convert(JSON.parse(localStorage.getItem(p.id + '.audio.v2') || '{}'), p.n, now());
+// Cards are saved under permanent IDs, so progress stays with its lines when the script changes.
+// Everywhere else a card is its place in the list, from 0. ids[place] is the ID, which also names its clips.
+const idsOf = p => p.ids || [...Array(p.n).keys()];
 function load(p) {
-  const saved = localStorage.getItem(keyOf(p));
-  if (saved) return {...JSON.parse(saved), n: p.n, newPerDay: p.newPerDay};
-  return {...Anki.convert(JSON.parse(localStorage.getItem(p.id + '.audio.v2') || '{}'), p.n, now()), newPerDay: p.newPerDay};
+  const all = stored(p), cards = {};
+  idsOf(p).forEach((id, i) => { if (all.cards[id]) cards[i] = all.cards[id]; });
+  return {...all, cards, n: p.n, newPerDay: p.newPerDay};
+}
+// Call sync() before changing the deck, so this never writes over another tab's progress.
+let seen = null;   // what was in storage when this tab last read or wrote it
+function save() {
+  const {cards} = stored(part), ids = idsOf(part);   // keeps cards that are no longer in the list
+  for (const [i, c] of Object.entries(deck.cards)) cards[ids[i]] = c;
+  localStorage.setItem(key, seen = JSON.stringify({cards, today: deck.today, finished: deck.finished}));
+}
+// Pick up progress saved by another tab. If storage was emptied, keep what this tab has.
+function sync() {
+  const saved = localStorage.getItem(key);
+  if (saved === null || saved === seen) return;
+  seen = saved; deck = load(part); queue = Anki.build(deck, now());
+}
+// Another tab may have saved: redraw, and move on if it graded the card on screen.
+function catchUp() {
+  if (!part) return order();
+  if (view === 'schedule') { if (localStorage.getItem(key) !== seen) drawSchedule(); return; }
+  const mod = () => (deck.cards[cur] || {}).mod, before = mod();
+  sync();
+  if (cur < 0 || mod() !== before) return next(false);
+  drawStats($('mine'), part, deck);
+  $('left').textContent = leftText(Anki.left(queue));
 }
 // Known means the last grade was not Again. The first p.cues cards each have their own cue;
 // p.lines says how many script lines each card covers. p.total is every line in the part, so the
@@ -164,6 +191,7 @@ function scheduleLink(p) {
 const dateOf = (day, options) => new Date(day * 864e5).toLocaleDateString('en-US', {timeZone:'UTC', ...options});
 const longDate = day => dateOf(day, {weekday:'long', month:'long', day:'numeric'});
 function drawSchedule() {
+  key = keyOf(part); seen = localStorage.getItem(key);
   deck = load(part); plan = Anki.forecast(deck, now()); picked = null;
   $('sname').textContent = part.name;
   const today = Anki.dayOf(now()), finished = deck.finished || [], most = Math.max(1, ...plan.map(d => d.cards.length));
@@ -229,7 +257,7 @@ $('schedule').onclick = e => {
   picked = picked && picked.card === pick.card && picked.day === pick.day ? null : pick;
   drawPicked();
 };
-$('hear').onclick = () => { stop(); audio = new Audio(`audio/${part.id}/${picked.card}l.mp3`); audio.play().catch(()=>{}); };
+$('hear').onclick = () => { stop(); audio = new Audio(`audio/${part.id}/${idsOf(part)[picked.card]}l.mp3`); audio.play().catch(()=>{}); };
 $('sback').onclick = () => { location.hash = cameFrom; };
 const btns = () => [...document.querySelectorAll('#bottom [data-g]')];
 function next(autoplay) {
@@ -274,7 +302,7 @@ function show(autoplay) {
   if (!part) return order();
   if (view === 'schedule') { cur = -1; return drawSchedule(); }
   localStorage.setItem(OPENED, JSON.stringify({...opened(), [part.id]: Date.now()}));
-  key = keyOf(part);
+  key = keyOf(part); seen = localStorage.getItem(key);
   deck = load(part);
   queue = Anki.build(deck, now());
   $('name').textContent = part.name;
@@ -283,7 +311,10 @@ function show(autoplay) {
 $('flip').onclick = () => { side = 'l'; $('flip').classList.add('hidden'); btns().forEach(b => b.classList.remove('hidden')); drawStatus(); play(); };
 $('top').onclick = () => { if (cur >= 0) play(); };
 $('cue').onclick = () => play('c');
-$('bottom').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; queue = Anki.answer(deck, queue, cur, [0, 3, 4, 5].indexOf(+b.dataset.g), now(), sameRolls());
+$('bottom').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return;
+  sync();
+  queue.main = queue.main.filter(i => i !== cur);   // after a sync it may not be first in line
+  queue = Anki.answer(deck, queue, cur, [0, 3, 4, 5].indexOf(+b.dataset.g), now(), sameRolls());
   // Days when every card was done get a ✓ on the schedule.
   if (!Anki.left(queue)) deck.finished = [...new Set([...deck.finished || [], queue.day])];
   save(); next(true); };
@@ -293,13 +324,15 @@ window.onhashchange = e => { cameFrom = new URL(e.oldURL).hash.slice(1); show(tr
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
   // It may be a new day, with new cards.
-  if (!part) order(); else if (view === 'schedule') { if (plan[0]?.day !== Anki.dayOf(now())) show(false); } else if (cur < 0) next(false);
+  if (view === 'schedule' && plan[0]?.day !== Anki.dayOf(now())) show(false); else catchUp();
   try {
     const live = Date.parse((await fetch(location.pathname, {method:'HEAD', cache:'no-store'})).headers.get('last-modified'));
     const busy = part && cur >= 0 && (side === 'l' || !audio.paused);
     if (live > Date.parse(document.lastModified) && !busy) location.reload();
   } catch {}   // no connection: keep going with the open page
 });
+// Sent by the browser when another tab saves.
+window.addEventListener('storage', e => { if (parts.length && e.key !== OPENED) catchUp(); });
 fetch('parts.json', {cache:'no-cache'}).then(r => r.json()).then(list => {
   parts = list;
   for (const p of parts) {

@@ -7,12 +7,12 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
 
 ## How it works
 
-- `index.html` is the app and `anki.js` the scheduler. `parts.json` lists the characters and how many cards each has.
+- `index.html` is the app and `anki.js` the scheduler. `parts.json` lists the characters and how many cards each has and their permanent IDs.
 - Pick a character. The address gets `#<part>` (for example `#banquo`), so it can be bookmarked.
 - The list shows the most recently opened character first, then the unopened ones alphabetically.
   Open times are kept in `localStorage` (`macbeth.opened.v1`).
 - Each card has a **cue** clip (the end of the previous speech) and a **line** clip (your lines):
-  `audio/<part>/<n>c.mp3` and `audio/<part>/<n>l.mp3`. A speech with no cue (it opens a scene or
+  `audio/<part>/<id>c.mp3` and `audio/<part>/<id>l.mp3`. A speech with no cue (it opens a scene or
   follows an entrance) has a two-note chime for its cue.
 - A speech of four or more script lines answers with its first two lines and a soft low chime. After a
   part's regular cards, each of those speeches has one more card: the opening and chime are the cue,
@@ -47,6 +47,8 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   A tab left open reloads when someone returns to it after a new publish, unless they are mid-card.
 - Progress lives in the browser's `localStorage`, one key per character
   (`<part>.audio.v3`; `v2` is the older format, converted on first use); there is no server and no reset button by design.
+  Cards are saved under their permanent ID. Before saving a grade, the app picks up anything another tab saved, so
+  two open tabs don't overwrite each other.
 
 ## To-do list
 
@@ -63,8 +65,9 @@ script that is not in the repo, so edit that rather than the page.
 
 Clips were pre-rendered with Gemini 3.8 Flash TTS (voice Fola), with the pitch movement cut to 25% so
 the reading suggests no acting choices, then converted to mono 48 kbps MP3 with ffmpeg. The
-generation scripts and the cue scripts are **not** in the repo. Card numbers are
-positions in the cue script, so changing a script can move saved progress onto other lines.
+generation scripts and the cue scripts are **not** in the repo. `ids` in
+`parts.json` lists each part's card IDs in order. An ID stays with its lines when the script changes and is never
+reused, so saved progress can't move onto other lines. The build stops if a card goes missing unexpectedly.
 
 ## Source text
 

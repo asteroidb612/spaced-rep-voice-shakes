@@ -49,11 +49,18 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   (`<part>.audio.v3`; `v2` is the older format, converted on first use); there is no server and no reset button by design.
   Cards are saved under their permanent ID. Before saving a grade, the app picks up anything another tab saved, so
   two open tabs don't overwrite each other.
-
-## To-do list
-
-`todo.html` shows what is left to do and what waits on what. It reads `todo.json`, a snapshot of
-the project's beads issues, so it only changes when the snapshot is regenerated and pushed.
+- Browsers can delete `localStorage`; Safari does after about a week away. So a second copy of everyone's progress goes in
+  the page's address, `#<place>~<progress>`, which history, open tabs and bookmarks keep. `backup.js` packs it: about
+  1,000 characters for Banquo and Macbeth, 4,000 for all 39 parts. Times are kept only to the day.
+  - The address changes when the day's cards are done, on the way back to the list, and on leaving the page. Every change
+    adds a line to the browser's history, so it doesn't change with each grade. A save made as the tab closes is too late
+    for Safari's history (tested on iOS 27.3), so someone who closes the tab mid-session can lose the grades since the last save,
+    but only if `localStorage` is lost too.
+  - Opening an address with progress asks before using it, because someone else may have sent the link. A random number
+    (`macbeth.me.v1`) marks each person's own links; those are merged quietly. The newest grade wins for each card.
+  - A plain link restores nothing. **Share** on the list gives a plain link.
+  - Old addresses stay in people's bookmarks: if the layout in `backup.js` changes, give it a new format number and keep
+    reading format 1. Its `?v=` works like the one for `anki.js`; `node --test backup.test.js` prints the new value.
 
 ## Prose and verse chart
 

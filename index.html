@@ -65,13 +65,19 @@
   #lines { flex:1; min-height:7rem; overflow:auto; align-content:start; display:grid; grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr)); gap:4px; padding:2px .5rem .75rem; }
   #lines button { height:2.5rem; border:1px solid #7a2e2e55; border-radius:.35rem; background:none; color:inherit; font-size:.95rem; font-variant-numeric:tabular-nums; }
   #lines .on { background:#7a2e2e; border-color:#7a2e2e; color:#fff; }
+  #share { border:0; padding:0; background:none; color:#7a2e2e; font-size:1em; text-decoration:underline; }
+  #ask { flex:1; display:flex; flex-direction:column; justify-content:center; gap:.75rem; max-width:26rem; margin:0 auto; padding:1.25rem; color:#4a2020; }
+  #ask h1 { margin:0; font-size:1.5rem; color:#7a2e2e; text-wrap:balance; } #ask p { margin:0; line-height:1.4; }
+  #ask button { padding:1rem; border:2px solid #7a2e2e; border-radius:.5rem; background:none; color:#7a2e2e; font-size:1.1rem; }
+  #yes { margin-top:.75rem; } #ask #yes { background:#7a2e2e; color:#fff; }
   .hidden { display:none !important; }
 </style>
 </head>
 <body>
 <nav id="parts" class="hidden" aria-label="Characters"></nav>
 <p id="key" class="hidden"><span class="uncovered"></span>Middles of long speeches. This app doesn't practice them.</p>
-<footer id="links"class="hidden"><a href="memorize.html">Memorizing help</a><a href="todo.html">To-do list</a></footer>
+<footer id="links"class="hidden"><a href="memorize.html">Memorizing help</a><button id="share">Share</button></footer>
+<main id="ask" class="hidden"><h1 id="question"></h1><p id="found"></p><p id="hint"></p><button id="yes"></button><button id="no"></button></main>
 <main id="practice" class="hidden">
   <div id="bar"><button id="back" aria-label="Characters">←</button><div id="who"><span id="name"></span><b id="left"></b></div><div id="mine" class="stats"></div></div>
   <div id="top" aria-label="Replay">🔊</div>
@@ -92,6 +98,7 @@
   <div id="lines" role="group" aria-label="Cards in script order"></div>
 </main>
 <script src="anki.js?v=4d6bbc81"></script>
+<script src="backup.js?v=dbb1eec2"></script>
 <script>
 const $ = id => document.getElementById(id);
 let parts = [], part = null, key = '', deck = null, queue = null, cur = -1, side = 'c', audio = new Audio();
@@ -133,6 +140,71 @@ function catchUp() {
   if (cur < 0 || mod() !== before) return next(false);
   drawStats($('mine'), part, deck);
   $('left').textContent = leftText(Anki.left(queue));
+}
+// --- A second copy of everyone's progress, in the address ---
+// Browsers can delete localStorage (Safari does after about a week away), but history, open tabs and
+// bookmarks keep the address: #<place>~<progress>. backup.js packs it. The address is changed only when
+// the day's cards are done, on the way back to the list, and on leaving, because each change adds a line
+// to the history. A save as the tab closes comes too late for the history, so the first two matter.
+const ME = 'macbeth.me.v1';   // a random number, to tell this person's links from someone else's
+let backup = '', turn = 0, asking = false;
+const place = () => location.hash.slice(1).split('~')[0], inAddress = () => location.hash.split('~')[1] || '';
+const addressOf = at => at + (backup && '~' + backup);
+const go = at => { location.hash = addressOf(at); };
+const hasProgress = p => Object.keys(stored(p).cards).length > 0;
+// Packing takes a moment, and there is no time for it on leaving, so it is redone after every grade.
+async function makeBackup() {
+  const mine = ++turn, begun = parts.filter(hasProgress);
+  let text = '';
+  if (begun.length) try {
+    if (!localStorage.getItem(ME)) localStorage.setItem(ME, crypto.getRandomValues(new Uint32Array(1))[0]);
+    text = await Backup.pack(+localStorage.getItem(ME), Object.fromEntries(begun.map(p => [p.id, stored(p)])));
+  } catch {}   // an older browser that can't compress: no backup
+  if (mine === turn) backup = text;
+}
+// The date in the title tells the history's lines apart.
+const setTitle = () => { document.title = (part ? part.name : 'Macbeth') + (backup && ', ' + dateOf(Anki.dayOf(now()), {month:'short', day:'numeric'})); };
+function saveAddress() {
+  if (asking || !backup || inAddress() === backup) return;
+  setTitle();
+  history.replaceState(null, '', '#' + addressOf(place()));
+}
+function ask(question, found, hint, yes, no) {
+  for (const id of ['parts', 'key', 'links', 'practice', 'schedule']) $(id).classList.add('hidden');
+  for (const [id, text] of Object.entries({question, found, hint, yes, no})) { $(id).textContent = text; $(id).classList.toggle('hidden', !text); }
+  $('ask').classList.remove('hidden');
+  return new Promise(answer => { $('yes').onclick = () => answer(true); $('no').onclick = () => answer(false); })
+    .finally(() => $('ask').classList.add('hidden'));
+}
+// Opened with progress in the address. Someone else may have sent the link, so ask before using it,
+// unless it is this person's own; then quietly add anything newer.
+async function arrive() {
+  asking = true;
+  const had = parts.some(hasProgress), saved = await Backup.unpack(inAddress()).catch(() => null);
+  if (!saved) {
+    if (!had) await ask('This link is damaged', 'The progress saved in it can’t be read.',
+      'An older or newer Macbeth page in your browser’s history may still work.', '', 'Start fresh');
+  } else {
+    const found = parts.filter(p => saved.parts[p.id]).map(p => ({p, ...Backup.merge(stored(p), saved.parts[p.id])})).filter(x => x.taken);
+    if (found.length) {
+      const names = new Intl.ListFormat('en-US').format(found.map(x => x.p.name));
+      const known = found.reduce((sum, {p}) => sum + idsOf(p).filter(id => (saved.parts[p.id].cards[id] || {}).ok).length, 0);
+      const what = `${cards(known)} known, last practiced ${longDate(saved.day)}.`;
+      const use = had && saved.me === +localStorage.getItem(ME)
+        || (had ? await ask('Add the progress in this link?', `${names}: ${what}`,
+              'You already have progress here. If someone sent you this link, keep only yours.', 'Add it to mine', 'Keep only mine')
+          : await ask(`Continue as ${names}?`, what, 'If someone sent you this link, start fresh.', 'Continue', 'Start fresh'));
+      if (use) {
+        // Another tab may have saved while the question was up, so merge again.
+        for (const {p} of found) localStorage.setItem(keyOf(p), JSON.stringify(Backup.merge(stored(p), saved.parts[p.id]).progress));
+        localStorage.setItem(ME, saved.me);
+      }
+    }
+  }
+  await makeBackup();
+  // Leave this person's own progress in the address, or none if they started fresh.
+  if (inAddress() !== backup) history.replaceState(null, '', '#' + addressOf(place()));
+  asking = false;
 }
 // Known means the last grade was not Again. The first p.cues cards each have their own cue;
 // p.lines says how many script lines each card covers. p.total is every line in the part, so the
@@ -258,7 +330,7 @@ $('schedule').onclick = e => {
   drawPicked();
 };
 $('hear').onclick = () => { stop(); audio = new Audio(`audio/${part.id}/${idsOf(part)[picked.card]}l.mp3`); audio.play().catch(()=>{}); };
-$('sback').onclick = () => { location.hash = cameFrom; };
+$('sback').onclick = () => go(cameFrom);
 const btns = () => [...document.querySelectorAll('#bottom [data-g]')];
 function next(autoplay) {
   drawStats($('mine'), part, deck);
@@ -290,7 +362,7 @@ function order() {
 // The address after # names the character, so each one can be bookmarked.
 function show(autoplay) {
   stop();
-  const [id, page] = location.hash.slice(1).split('/');
+  const [id, page] = place().split('/');
   part = parts.find(p => p.id === id) || null;
   view = part && page === 'schedule' && beforeShow() ? 'schedule' : 'practice';
   $('schedule').classList.toggle('hidden', view !== 'schedule');
@@ -298,7 +370,7 @@ function show(autoplay) {
   $('practice').classList.toggle('hidden', !part || view === 'schedule');
   $('links').classList.toggle('hidden', !!part);
   $('key').classList.toggle('hidden', !!part);
-  document.title = part ? part.name : 'Macbeth';
+  setTitle();
   if (!part) return order();
   if (view === 'schedule') { cur = -1; return drawSchedule(); }
   localStorage.setItem(OPENED, JSON.stringify({...opened(), [part.id]: Date.now()}));
@@ -317,12 +389,33 @@ $('bottom').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) ret
   queue = Anki.answer(deck, queue, cur, [0, 3, 4, 5].indexOf(+b.dataset.g), now(), sameRolls());
   // Days when every card was done get a ✓ on the schedule.
   if (!Anki.left(queue)) deck.finished = [...new Set([...deck.finished || [], queue.day])];
-  save(); next(true); };
-$('back').onclick = () => { location.hash = ''; };
-window.onhashchange = e => { cameFrom = new URL(e.oldURL).hash.slice(1); show(true); };
+  save(); next(true);
+  makeBackup().then(() => { if (cur < 0) saveAddress(); }); };
+$('back').onclick = () => go('');
+// Links within the app carry the progress along.
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (a) { e.preventDefault(); go(a.hash.slice(1)); } });
+window.onhashchange = async e => {
+  if (asking) return;
+  cameFrom = new URL(e.oldURL).hash.slice(1).split('~')[0];
+  if (inAddress() && inAddress() !== backup) { stop(); await arrive(); return show(false); }
+  show(true);
+  if (!part) makeBackup().then(saveAddress);
+};
+// A clean link, without this person's progress.
+$('share').onclick = async () => {
+  const url = location.origin + location.pathname;
+  try {
+    if (navigator.share) return await navigator.share({title: 'Macbeth', url});
+    await navigator.clipboard.writeText(url);
+    $('share').textContent = 'Link copied';
+  } catch {}   // they closed the share sheet
+};
 // When someone comes back to an open tab, reload it if the site has been published since, but not mid-card.
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') return saveAddress();
+  if (asking || !parts.length) return;
+  // Storage was deleted while this tab was away: start again from the address.
+  if (backup && inAddress() && !localStorage.getItem(ME)) return location.reload();
   // It may be a new day, with new cards.
   if (view === 'schedule' && plan[0]?.day !== Anki.dayOf(now())) show(false); else catchUp();
   try {
@@ -332,8 +425,8 @@ document.addEventListener('visibilitychange', async () => {
   } catch {}   // no connection: keep going with the open page
 });
 // Sent by the browser when another tab saves.
-window.addEventListener('storage', e => { if (parts.length && e.key !== OPENED) catchUp(); });
-fetch('parts.json', {cache:'no-cache'}).then(r => r.json()).then(list => {
+window.addEventListener('storage', e => { if (parts.length && !asking && e.key !== OPENED) { catchUp(); makeBackup(); } });
+fetch('parts.json', {cache:'no-cache'}).then(r => r.json()).then(async list => {
   parts = list;
   for (const p of parts) {
     const b = document.createElement('button');
@@ -342,11 +435,12 @@ fetch('parts.json', {cache:'no-cache'}).then(r => r.json()).then(list => {
     stats.className = 'stats'; left.className = 'left';
     b.append(p.name, left, stats);
     b.dataset.id = p.id;
-    b.onclick = () => { location.hash = p.id; };
+    b.onclick = () => go(p.id);
     const box = document.createElement('div');
     box.append(b, ...scheduleLink(p));
     $('parts').append(box);
   }
+  await (inAddress() ? arrive() : makeBackup());
   show(false);
 });
 </script>

@@ -154,7 +154,7 @@ test('the forecast to the show', () => {
   assert.deepEqual(A.forecast(d, new Date(2027, 1, 1, 12).getTime() / 1000), []);
 });
 test('the forecast expects misses, at the rate this person makes them', () => {
-  const d = deck(3, {0: rev(T), 1: rev(T)});
+  const d = deck(3, {0: rev(T, 1), 1: rev(T, 1)});
   assert.equal(A.missRate(d), .5);
   assert.equal(A.missRate({...d, tally: {seen: 20, missed: 2}}), .3);   // 20 reviews count as much as the guess
   let q = A.build(d, NOON);
@@ -168,6 +168,37 @@ test('the forecast expects misses, at the rate this person makes them', () => {
   console.log(`cards to the show, missing 0%, 30%, 50%: ${totals}`);
   assert.ok(totals[0] < totals[1] && totals[1] < totals[2]);
   assert.deepEqual(A.forecast(deck(211), NOON), A.forecast(deck(211), NOON));
+});
+test('without a tally, the miss rate is worked out roughly from the cards', () => {
+  assert.deepEqual(A.roughTally(deck(5)), {seen: 0, missed: 0});
+  // Just learned; passed twice; missed just now; missed, then passed once.
+  assert.deepEqual(A.roughTally(deck(5, {0: rev(T, 1), 1: rev(T, 8), 2: rev(T, 1, {q: 'learn', relearn: true, lapses: 1}),
+    3: rev(T, 3, {lapses: 2, ease: 2100})})), {seen: 6, missed: 3});
+  // The tally takes over at half the reviews the cards show.
+  const met = {0: rev(T, 8), 1: rev(T, 8)};   // 4 reviews, none missed
+  assert.equal(A.missRate({...deck(5, met), tally: {seen: 1, missed: 1}}), 10 / 24);
+  assert.equal(A.missRate({...deck(5, met), tally: {seen: 2, missed: 2}}), 12 / 22);
+  // Practice at known rates, with some Hard and Easy, then compare.
+  for (const n of [46, 211]) for (const days of [5, 10, 15]) for (const rate of [.1, .3, .5, .7]) {
+    let real = 0, guess = 0, seen = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      let x = seed * 7919;
+      const rnd = () => (x = x * 16807 % 2147483647) / 2147483647, d = deck(n);
+      for (let day = 0; day < days; day++) {
+        let now = NOON + day * D, q = A.build(d, now), up;
+        while ((up = A.next(q, now)) >= 0) {
+          const r = rnd(), review = (d.cards[up] || {}).q === 'review';
+          q = A.answer(d, q, up, review && r < rate ? 0 : rnd() < .15 ? 1 : rnd() < .9 ? 2 : 3, now, rnd); now += 15;
+        }
+      }
+      const rough = A.roughTally(d);
+      real += d.tally.missed / d.tally.seen / 10; guess += rough.missed / rough.seen / 10; seen += rough.seen / 10;
+      delete d.tally;
+      assert.equal(A.missRate(d), (rough.missed + 10) / (rough.seen + 20));
+    }
+    console.log(`${n} cards, day ${days}: missed ${Math.round(100 * real)}%, worked out ${Math.round(100 * guess)}% from ${Math.round(seen)} reviews`);
+    assert.ok(Math.abs(real - guess) < .15);
+  }
 });
 test('what each grade would do', () => {
   const at = (cards, i = 0) => { const d = deck(1, cards); return A.preview(d, A.build(d, NOON), i, NOON, () => fixed(.5)); };

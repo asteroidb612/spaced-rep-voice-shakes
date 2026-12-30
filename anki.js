@@ -210,10 +210,29 @@ const Anki = (() => {
     return null;
   }
 
-  // The share of reviews this person misses. It starts as a guess of 50%, which counts as much as
+  // A tally worked out from the cards, for practice from before there was one, or if it was lost.
+  // Cards count their misses. Reviews passed since the last miss are guessed from the card's wait, which
+  // grows by a known amount with each Good. Passes before an earlier miss leave no trace and are left out.
+  // In simulated practice of up to 15 days this came within about 14 points of the real rate, mostly closer.
+  function roughTally(deck) {
+    let seen = 0, missed = 0;
+    for (const c of Object.values(deck.cards)) {
+      let passed = 0;
+      if (c.q === 'review') for (let ivl = 1; passed < 20; passed++) {
+        const longer = reviewIntervals({ivl, ease: c.ease, due: 0}, 0, null, () => .5)[1];
+        if (c.ivl < (ivl + longer) / 2) break;   // nearer to this wait than the next one
+        ivl = longer;
+      }
+      seen += passed + c.lapses; missed += c.lapses;
+    }
+    return {seen, missed};
+  }
+  // The share of reviews this person misses, from the tally once it covers at least half of the reviews
+  // the cards show, and from the cards until then. It starts as a guess of 50%, which counts as much as
   // 20 reviews, so their own results soon outweigh it.
   function missRate(deck) {
-    const {seen, missed} = deck.tally || {seen: 0, missed: 0};
+    const tally = deck.tally || {seen: 0, missed: 0}, rough = roughTally(deck);
+    const {seen, missed} = tally.seen >= rough.seen / 2 ? tally : rough;
     return (missed + 10) / (seen + 20);
   }
   // Every day from now to the show, if reviews are missed at this person's rate and then relearned:
@@ -244,6 +263,6 @@ const Anki = (() => {
     }
     return deck;
   }
-  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, missRate, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
+  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, roughTally, missRate, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
 })();
 if (typeof module !== 'undefined') module.exports = Anki;

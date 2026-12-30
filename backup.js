@@ -89,7 +89,7 @@ const Backup = (A => {
       if (!cards[id] || graded(c) > graded(cards[id])) { cards[id] = c; taken++; }
     const [a, b] = [here.today || saved.today, saved.today];
     const today = a.day === b.day ? {day: a.day, new: Math.max(a.new, b.new), rev: Math.max(a.rev, b.rev)} : a.day > b.day ? a : b;
-    // The tally of misses is not in the address; it only shapes the forecast, and builds up again.
+    // The tally of misses is not in the address; it only shapes the forecast, and can be worked out roughly from the cards.
     return {taken, progress: {cards, today, ...(here.tally && {tally: here.tally}), finished: [...new Set([...here.finished || [], ...saved.finished])].sort((x, y) => x - y)}};
   }
   return {pack, unpack, merge};

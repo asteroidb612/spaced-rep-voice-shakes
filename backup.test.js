@@ -64,6 +64,12 @@ test('a damaged address is refused', async () => {
   for (const bad of [text.slice(0, -10), text.slice(0, 30), '1', '9' + text.slice(1), text.slice(0, 40) + swap + text.slice(41), text + '.', 'hello'])
     await assert.rejects(B.unpack(bad), undefined, bad.slice(0, 20));
 });
+test('merging in cards from elsewhere means the tally no longer covers everything', () => {
+  const card = {mod: NOON}, tally = {seen: 4, missed: 1, whole: true}, today = {day: T, new: 1, rev: 0};
+  const here = {cards: {0: card}, today, finished: [], tally};
+  assert.deepEqual(B.merge(here, {cards: {0: card}, today, finished: []}).progress.tally, tally);
+  assert.equal(B.merge(here, {cards: {1: card}, today, finished: []}).progress.tally.whole, false);
+});
 test('merging: the newest grade wins for each card, and the same day keeps what is here', () => {
   const c = (day, ivl) => ({mod: day && NOON + (day - T) * D, ivl});
   const here = {cards: {0: c(T, 1), 1: c(T - 3, 1), 2: c(T, 1), 4: c(0, 1)}, today: {day: T, new: 2, rev: 9}, finished: [T - 1]};

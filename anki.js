@@ -13,7 +13,7 @@ const Anki = (() => {
   const dayOf = now => { const d = local(now); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
   const nextDayAt = now => { const d = local(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 4).getTime() / 1000; };
 
-  // Performance day: February 1, 2027. This works like Anki's own "maximum interval" option.
+  // The day to be ready for: tech, February 1, 2027. This works like Anki's own "maximum interval" option.
   const SHOW = Date.UTC(2027, 1, 1) / 864e5;
   // Half the days left, but never under 5: a shorter cap would make the whole part due every day at
   // the end. With 5, each card is heard once more in the last five days, spread across them.
@@ -93,7 +93,7 @@ const Anki = (() => {
   }
 
   // deck: {n, cards: {i: card}, today: {day, new, rev}, newPerDay: optional, instead of NEW_PER_DAY,
-  //        tally: {seen, missed}, all reviews so far and how many were graded Again}
+  //        tally: {seen, missed, whole}, reviews graded and how many were Again; whole if none came before it}
   // card: {q: 'learn' | 'daylearn' | 'review', relearn, left, due, ivl, ease, lapses, mod, ok}
   // due is a time for 'learn' and a day for the others. A card with no entry is new.
   function counts(deck, day) {
@@ -137,12 +137,13 @@ const Anki = (() => {
   function answer(deck, queue, i, rating, now, rnd = Math.random) {
     const day = dayOf(now), done = counts(deck, day), old = deck.cards[i], max = maxIvl(day);
     const c = old ? {...old} : {q: 'new', relearn: false, left: LEARN.length, ivl: 0, ease: 2500, lapses: 0};
+    if (!old && !deck.tally && !Object.keys(deck.cards).length) deck.tally = {seen: 0, missed: 0, whole: true};
     if (c.q === 'new') done.new++;
     else if (c.q !== 'learn') done.rev++;
     let delay = null;
     if (c.q === 'review') {
       const {seen, missed} = deck.tally || {seen: 0, missed: 0};
-      deck.tally = {seen: seen + 1, missed: missed + (rating === 0)};
+      deck.tally = {...deck.tally, seen: seen + 1, missed: missed + (rating === 0)};
       if (rating === 0) {
         c.lapses++;
         if (isLeech(c.lapses)) c.leech = true;
@@ -213,12 +214,16 @@ const Anki = (() => {
   // A tally worked out from the cards, for practice from before there was one, or if it was lost.
   // Cards count their misses. Reviews passed since the last miss are guessed from the card's wait, which
   // grows by a known amount with each Good. Passes before an earlier miss leave no trace and are left out.
+  // Easy on a new card gives it the same wait as one pass, so it can be mistaken for one, except on a
+  // day with no reviews.
   // In simulated practice of up to 15 days this came within about 14 points of the real rate, mostly closer.
   function roughTally(deck) {
     let seen = 0, missed = 0;
+    const {day, rev} = deck.today || {};
     for (const c of Object.values(deck.cards)) {
+      const justMet = rev === 0 && c.mod && dayOf(c.mod) === day;
       let passed = 0;
-      if (c.q === 'review') for (let ivl = 1; passed < 20; passed++) {
+      if (c.q === 'review' && !justMet) for (let ivl = 1; passed < 20; passed++) {
         const longer = reviewIntervals({ivl, ease: c.ease, due: 0}, 0, null, () => .5)[1];
         if (c.ivl < (ivl + longer) / 2) break;   // nearer to this wait than the next one
         ivl = longer;
@@ -227,12 +232,16 @@ const Anki = (() => {
     }
     return {seen, missed};
   }
-  // The share of reviews this person misses, from the tally once it covers at least half of the reviews
-  // the cards show, and from the cards until then. It starts as a guess of 50%, which counts as much as
+  // What is known of this person's reviews: the tally, if it is whole or covers at least half of the
+  // reviews the cards show, and otherwise what the cards show.
+  function pastReviews(deck) {
+    const tally = deck.tally || {seen: 0, missed: 0}, rough = roughTally(deck);
+    return tally.whole || tally.seen >= rough.seen / 2 ? tally : rough;
+  }
+  // The share of reviews this person misses. It starts as a guess of 50%, which counts as much as
   // 20 reviews, so their own results soon outweigh it.
   function missRate(deck) {
-    const tally = deck.tally || {seen: 0, missed: 0}, rough = roughTally(deck);
-    const {seen, missed} = tally.seen >= rough.seen / 2 ? tally : rough;
+    const {seen, missed} = pastReviews(deck);
     return (missed + 10) / (seen + 20);
   }
   // Every day from now to the show, if reviews are missed at this person's rate and then relearned:
@@ -263,6 +272,6 @@ const Anki = (() => {
     }
     return deck;
   }
-  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, roughTally, missRate, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
+  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, roughTally, pastReviews, missRate, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
 })();
 if (typeof module !== 'undefined') module.exports = Anki;

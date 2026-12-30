@@ -90,7 +90,7 @@ const Backup = (A => {
     const [a, b] = [here.today || saved.today, saved.today];
     const today = a.day === b.day ? {day: a.day, new: Math.max(a.new, b.new), rev: Math.max(a.rev, b.rev)} : a.day > b.day ? a : b;
     // The tally of misses is not in the address; it only shapes the forecast, and can be worked out roughly from the cards.
-    return {taken, progress: {cards, today, ...(here.tally && {tally: here.tally}), finished: [...new Set([...here.finished || [], ...saved.finished])].sort((x, y) => x - y)}};
+    return {taken, progress: {cards, today, ...(here.tally && {tally: {...here.tally, ...(taken && {whole: false})}}), finished: [...new Set([...here.finished || [], ...saved.finished])].sort((x, y) => x - y)}};
   }
   return {pack, unpack, merge};
 })(typeof module !== 'undefined' ? require('./anki.js') : Anki);

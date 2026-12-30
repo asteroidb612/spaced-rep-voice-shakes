@@ -200,6 +200,20 @@ test('without a tally, the miss rate is worked out roughly from the cards', () =
     assert.ok(Math.abs(real - guess) < .15);
   }
 });
+test('Easy on new cards is not taken for passed reviews', () => {
+  const meet = d => { let q = A.build(d, NOON), up; while ((up = A.next(q, NOON)) >= 0) q = A.answer(d, q, up, 3, NOON, fixed(.5)); };
+  const d = deck(46);
+  meet(d);
+  assert.deepEqual([d.tally, A.missRate(d)], [{seen: 0, missed: 0, whole: true}, .5]);
+  d.today = {day: T + 1, new: 0, rev: 5};               // still so on later days
+  assert.equal(A.missRate(d), .5);
+  const lost = deck(46);
+  meet(lost); delete lost.tally;                        // or with no tally, on a day with no reviews
+  assert.equal(A.missRate(lost), .5);
+  const before = deck(46, {0: rev(T, 8)});              // practice from before the tally: it isn't whole
+  A.answer(before, A.build(before, NOON), 0, 2, NOON, fixed(.5));
+  assert.equal(before.tally.whole, undefined);
+});
 test('what each grade would do', () => {
   const at = (cards, i = 0) => { const d = deck(1, cards); return A.preview(d, A.build(d, NOON), i, NOON, () => fixed(.5)); };
   const learning = (left, relearn = false) => ({q: 'learn', relearn, left, due: NOON, ivl: relearn ? 1 : 0, ease: 2500, lapses: 0, mod: 1, ok: true});

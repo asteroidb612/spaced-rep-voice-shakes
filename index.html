@@ -57,7 +57,7 @@
   #days .bar i { width:1.1rem; flex:none; }
   #days .bar i:first-child { border-radius:3px 3px 0 0; }
   #days .today { background:#7a2e2e1a; } #days .today small { font-weight:700; }
-  #days .show { align-self:stretch; background:#7a2e2e; color:#fff; }
+  #days .tech { align-self:stretch; background:#7a2e2e; color:#fff; }
   #about { max-width:32rem; margin:0 auto; padding:1rem 1rem 1.5rem; font-size:.95rem; line-height:1.4; }
   #about h2 { margin:0 0 .25rem; font-size:1rem; color:#7a2e2e; } #about p { margin:0 0 .9rem; }
   #about ul { margin:0; padding-left:1.1rem; } #about li { margin-bottom:.3rem; }
@@ -92,7 +92,7 @@
   <div id="days"></div>
   <section id="about">
     <h2>What this shows</h2>
-    <p>About how many cards you’ll have each day until the show. <span id="basis"></span></p>
+    <p>About how many cards you’ll have each day until tech. <span id="basis"></span></p>
     <h2>What would change it</h2>
     <ul>
       <li>Miss fewer cards, and the days ahead get lighter. Miss more, and they get heavier.</li>
@@ -100,8 +100,8 @@
     </ul>
   </section>
 </main>
-<script src="anki.js?v=7becb593"></script>
-<script src="backup.js?v=eb260207"></script>
+<script src="anki.js?v=3f31ec3a"></script>
+<script src="backup.js?v=d6eef9b7"></script>
 <script>
 const $ = id => document.getElementById(id);
 let parts = [], part = null, key = '', deck = null, queue = null, cur = -1, side = 'c', audio = new Audio();
@@ -254,7 +254,7 @@ function drawDone() {
     : 'on ' + day.toLocaleDateString('en-US', soon.days < 7 ? {weekday:'long'} : {month:'long', day:'numeric'});
   $('top').replaceChildren(add('span', '✓'), add('b', 'Done for today'), ...(soon ? [add('small', `${cards(soon.cards)} ${when}`)] : []), ...scheduleLink(part));
 }
-// --- The schedule: about how many cards come up each day to the show ---
+// --- The schedule: about how many cards come up each day until tech ---
 let view = 'practice', plan = [], cameFrom = '';
 const beforeShow = () => Anki.dayOf(now()) < Anki.SHOW;
 function scheduleLink(p) {
@@ -276,7 +276,7 @@ function drawSchedule() {
     const d = plan.find(x => x.day === day), date = day === today ? 'Today' : dateOf(day, new Date(day * 864e5).getUTCDate() === 1 ? {month:'short', day:'numeric'} : {day:'numeric'});
     const cell = document.createElement('div');
     cell.append(add('small', date));
-    if (day === Anki.SHOW) { cell.className = 'show'; cell.append(add('b', 'Show')); }
+    if (day === Anki.SHOW) { cell.className = 'tech'; cell.append(add('b', 'Tech')); }
     else if (!d) cell.append(add('b', finished.includes(day) ? '✓' : ''));
     else {
       const n = d.cards.length, bar = document.createElement('span');
@@ -295,8 +295,7 @@ function drawSchedule() {
   }
   $('days').replaceChildren(...cells);
   const miss = `about ${Math.round(100 * Anki.missRate(deck))}% of your reviews`;
-  const reviewed = (deck.tally || {}).seen || Anki.roughTally(deck).seen;
-  $('basis').textContent = reviewed ? `It expects you to miss ${miss}, going by your practice so far.`
+  $('basis').textContent = Anki.pastReviews(deck).seen ? `It expects you to miss ${miss}, going by your practice so far.`
     : `It guesses you’ll miss ${miss}, and adjusts as you practice.`;
 }
 $('sback').onclick = () => go(cameFrom);

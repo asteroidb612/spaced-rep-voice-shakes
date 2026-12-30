@@ -27,7 +27,7 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
 - With the answer, the app says where the card stands (first time, still learning, missed earlier, or a review and when
   it was last heard). Each grade button says what it will do: "Once more today" (how many more Goods the card needs
   today), "Done until tomorrow" or "Done for 4 days".
-- **See schedule** (`#<part>/schedule`) is a calendar from today to the show. The app's own scheduler plays out every day,
+- **See schedule** (`#<part>/schedule`) is a calendar from today to tech, February 1, 2027. The app's own scheduler plays out every day,
   expecting some reviews to be missed, and is redone each time it opens. It starts by guessing 50% missed, and moves to the
   person's own rate as they practice (`tally` in their progress: reviews graded, and how many were Again; it is not in the
   address). For practice from before there was a tally, or if storage is lost, the rate is worked out roughly from each card's
@@ -40,9 +40,9 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   is off by default), 20 new cards (15 for Macbeth, set by
   `newPerDay` in `parts.json`) and 200 reviews a day, learning steps of 1 and 10 minutes, new
   cards mixed in with reviews, and days that start at 4am. Each character is its own deck. There
-  are three additions for performance day, February 1, 2027 (`SHOW`). Until then no card waits longer
+  are three additions to be ready for tech, February 1, 2027 (`SHOW` in the code). Until then no card waits longer
   than half the days left (or 5 days, once that is more), so each is heard in the last five days, and late starters get more new cards a day if needed to meet them
-  all before the show (aiming for about 10 days before, when there is time).
+  all before tech (aiming for about 10 days before, when there is time).
   And the 200-card limit is lifted for the last seven days, so nothing is held back. Run the tests with
   `node --test anki.test.js`.
 - Browsers may keep files for 10 minutes. The `?v=` on `anki.js` in `index.html` is a hash of the file,

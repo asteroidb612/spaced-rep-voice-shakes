@@ -92,7 +92,7 @@ const Anki = (() => {
     return (h ^ h >>> 16) >>> 0;
   }
 
-  // deck: {n, cards: {i: card}, today: {day, new, rev}}
+  // deck: {n, cards: {i: card}, today: {day, new, rev}, newPerDay: optional, instead of NEW_PER_DAY}
   // card: {q: 'learn' | 'daylearn' | 'review', relearn, left, due, ivl, ease, lapses, mod, ok}
   // due is a time for 'learn' and a day for the others. A card with no entry is new.
   function counts(deck, day) {
@@ -115,7 +115,7 @@ const Anki = (() => {
     const dayLearn = due('daylearn'), reviews = due('review');
     // Anki's limits, but never fewer than needed for the show. Today's new cards count as unmet,
     // so the number holds steady through the day.
-    const newRoom = Math.max(0, Math.min(NEW_PER_DAY - done.new, room), newNeeded(day, fresh.length + done.new) - done.new);
+    const newRoom = Math.max(0, Math.min((deck.newPerDay || NEW_PER_DAY) - done.new, room), newNeeded(day, fresh.length + done.new) - done.new);
     const load = Array(100).fill(0);
     for (const c of seen) if (c.q !== 'learn' && c.due >= day && c.due < day + 99) load[c.due - day]++;
     return {

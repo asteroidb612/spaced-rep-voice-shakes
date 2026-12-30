@@ -118,6 +118,14 @@ test('where a card stands', () => {
   q = A.answer(d, q, 1, 0, NOON, fixed(0));
   assert.deepEqual(A.status(d, 1, NOON), {kind: 'missed', days: 0});
 });
+test('a part can have its own number of new cards a day', () => {
+  const d = {...deck(211), newPerDay: 15}, plan = A.forecast(d, NOON);
+  assert.equal(A.left(A.build(d, NOON)), 15);
+  assert.equal(Math.max(...plan.map(x => x.fresh)), 15);
+  assert.equal(plan.findIndex(x => x.cards.includes(210)), 14);   // the last card is met on day 15
+  const late = new Date(2027, 0, 20, 12).getTime() / 1000;        // but a late starter still gets enough
+  assert.equal(A.left(A.build({...deck(211), newPerDay: 15}, late)), A.newNeeded(A.dayOf(late), 211));
+});
 test('no daily limit in the last week before the show', () => {
   const on = left => {
     const now = new Date(2027, 1, 1 - left, 12).getTime() / 1000, day = A.dayOf(now);

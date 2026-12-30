@@ -91,7 +91,7 @@
   <div id="picked" role="status"><span id="says"></span><button id="hear">▶ Hear it</button></div>
   <div id="lines" role="group" aria-label="Cards in script order"></div>
 </main>
-<script src="anki.js?v=f22db47f"></script>
+<script src="anki.js?v=4d6bbc81"></script>
 <script>
 const $ = id => document.getElementById(id);
 let parts = [], part = null, key = '', deck = null, queue = null, cur = -1, side = 'c', audio = new Audio();
@@ -104,8 +104,8 @@ const keyOf = p => p.id + '.audio.v3';
 // Progress from before the switch to Anki's scheduling is under v2. It is read once and left alone.
 function load(p) {
   const saved = localStorage.getItem(keyOf(p));
-  if (saved) return {...JSON.parse(saved), n: p.n};
-  return Anki.convert(JSON.parse(localStorage.getItem(p.id + '.audio.v2') || '{}'), p.n, now());
+  if (saved) return {...JSON.parse(saved), n: p.n, newPerDay: p.newPerDay};
+  return {...Anki.convert(JSON.parse(localStorage.getItem(p.id + '.audio.v2') || '{}'), p.n, now()), newPerDay: p.newPerDay};
 }
 // Known means the last grade was not Again. The first p.cues cards each have their own cue;
 // p.lines says how many script lines each card covers. p.total is every line in the part, so the

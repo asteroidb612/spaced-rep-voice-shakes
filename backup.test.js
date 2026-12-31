@@ -16,7 +16,7 @@ function practise(n, days, seed = 7) {
     }
     if (!A.left(q)) d.finished.push(q.day);
   }
-  return {cards: d.cards, today: d.today, finished: d.finished};
+  return {cards: d.cards, today: d.today, finished: d.finished, tally: d.tally};
 }
 // What should come back: times only to the day, and cards being learned due at once.
 const rough = p => ({...p, cards: Object.fromEntries(Object.entries(p.cards).map(([i, c]) =>
@@ -46,13 +46,43 @@ test('unusual cards: missing IDs, no grade time, long waits, leeches', async () 
     today: {day: T, new: 3, rev: 200}, finished: []}};
   assert.deepEqual((await B.unpack(await B.pack(0, parts))).parts, parts);
 });
+test('addresses from before the extras still open', async () => {
+  const card = more => ({q: 'review', relearn: false, left: 0, due: T + 3, ivl: 5, ease: 2500, lapses: 0, mod: NOON, ok: true, ...more});
+  assert.deepEqual(await B.unpack('1eJxjP7uIkZEtKTGvsDSfkYmRiY2TgZOBQYqNjY2VlZXBn4GBiYGRkREAiRwEsg'), {me: 7, day: T, parts: {banquo: {
+    cards: {0: card(), 2: card({lapses: 2, ease: 2100}), 5: card({q: 'daylearn', left: 1, ok: false})},
+    today: {day: T, new: 1, rev: 2}, finished: [T - 1]}}});
+});
+test('a tally from before passes were counted comes back the same', async () => {
+  const p = {cards: {}, today: {day: T, new: 0, rev: 0}, finished: [], tally: {seen: 300, missed: 40}};
+  assert.deepEqual((await B.unpack(await B.pack(1, {banquo: p}))).parts.banquo, p);
+});
+test('if storage is lost, what the forecast has learned comes back', async () => {
+  const p = practise(211, 15, 11), saved = (await B.unpack(await B.pack(1, {macbeth: p}))).parts.macbeth;
+  const {progress} = B.merge({cards: {}}, saved), deck = x => structuredClone({...x, n: 211}), later = NOON + 15 * D;
+  assert.deepEqual(progress.tally, p.tally);
+  assert.deepEqual(A.habits(deck(progress)), A.habits(deck(p)));
+  const sizes = x => A.forecast(deck(x), later).map(day => day.cards.length);
+  // Times come back only to the day, which reorders cards within a day and nudges later days a little.
+  const after = sizes(progress);
+  assert.equal(after[0], sizes(p)[0]);
+  sizes(p).forEach((n, i) => assert.ok(Math.abs(n - after[i]) <= 6, `${n} and ${after[i]}, ${i} days on`));
+});
+test('merging keeps the longer tally, and never adds them', () => {
+  const at = day => ({mod: NOON + day * D}), today = {day: T, new: 0, rev: 0};
+  const short = {seen: 4, missed: 1, whole: true, byRun: [[4, 1]]}, long = {seen: 9, missed: 2, whole: true, byRun: [[9, 2]]};
+  const merged = (here, saved) => B.merge({today, ...here}, {today, finished: [], ...saved}).progress.tally;
+  assert.deepEqual(merged({cards: {0: at(0)}, tally: short}, {cards: {0: at(1)}, tally: long}), long);
+  assert.deepEqual(merged({cards: {0: at(1)}, tally: long}, {cards: {0: at(0)}, tally: short}), long);
+  assert.deepEqual(merged({cards: {0: at(0)}, tally: short}, {cards: {1: at(0)}, tally: long}), {...long, whole: false});
+  assert.deepEqual(merged({cards: {0: at(0)}}, {cards: {1: at(0)}, tally: long}), {...long, whole: false});
+});
 test('the text changes only when progress does', async () => {
   const p = practise(46, 5);
   assert.equal(await B.pack(1, {banquo: p}), await B.pack(1, {banquo: structuredClone(p)}));
 });
 test('it fits in an address', async () => {
   const both = await B.pack(4294967295, {banquo: practise(46, 20), macbeth: practise(211, 20, 11)});
-  assert.match(both, /^1[\w-]+$/);
+  assert.match(both, /^1[\w-]+~[\w-]+$/);
   // All 39 characters, 876 cards.
   const sizes = [211, 79, 76, 62, 59, 46, 37, 32, 25, 24, 23, 21, 20, 20, 15, 14, 11, ...Array(22).fill(5)];
   const all = await B.pack(4294967295, Object.fromEntries(sizes.map((n, i) => ['part_number_' + i, practise(n, 20, i + 3)])));
@@ -60,9 +90,14 @@ test('it fits in an address', async () => {
   assert.ok(both.length < 1300 && all.length < 5000);
 });
 test('a damaged address is refused', async () => {
-  const text = await B.pack(5, {banquo: practise(46, 10)}), swap = text[40] === 'A' ? 'B' : 'A';
+  const [text, extras] = (await B.pack(5, {banquo: practise(46, 10)})).split('~'), swap = text[40] === 'A' ? 'B' : 'A';
   for (const bad of [text.slice(0, -10), text.slice(0, 30), '1', '9' + text.slice(1), text.slice(0, 40) + swap + text.slice(41), text + '.', 'hello'])
     await assert.rejects(B.unpack(bad), undefined, bad.slice(0, 20));
+  // If only the extras are damaged, the cards still come back.
+  const plain = await B.unpack(text);
+  assert.equal(plain.parts.banquo.tally, undefined);
+  for (const bad of ['', extras.slice(0, -9), 'x' + extras, '.']) assert.deepEqual(await B.unpack(text + '~' + bad), plain);
+  assert.ok((await B.unpack(text + '~' + extras + '~later')).parts.banquo.tally);   // room for more after another ~
 });
 test('merging in cards from elsewhere means the tally no longer covers everything', () => {
   const card = {mod: NOON}, tally = {seen: 4, missed: 1, whole: true}, today = {day: T, new: 1, rev: 0};

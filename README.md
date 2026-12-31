@@ -28,9 +28,11 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   it was last heard). Each grade button says what it will do: "Once more today" (how many more Goods the card needs
   today), "Done until tomorrow" or "Done for 4 days".
 - **See schedule** (`#<part>/schedule`) is a calendar from today to tech, February 1, 2027. The app's own scheduler plays out every day,
-  expecting some reviews to be missed, and is redone each time it opens. It starts by guessing 50% missed, and moves to the
-  person's own rate as they practice (`tally` in their progress: reviews graded, and how many were Again; it is not in the
-  address). For practice from before there was a tally, or if storage is lost, the rate is worked out roughly from each card's
+  expecting some reviews to be missed, and is redone each time it opens. It starts by guessing that 50% of
+  just-learned cards are missed. Each pass in a row cuts a card's chance of a miss, by a quarter to begin with, and a miss
+  starts it over. Both numbers move to fit the person's own results as they practice (`habits`, from `tally` in their
+  progress: reviews graded and how many were Again, in total and by how many passes in a row came before). For practice
+  from before there was a tally, the rate is worked out roughly from each card's
   misses and current wait (`roughTally`), until the tally covers half as many reviews. Which reviews are missed is made up, so the daily numbers are
   approximate. Below the calendar, the page says what the forecast assumes and what would change it. Days when every card was finished get a ✓, kept from this version on.
 - The ↻ button replays the cue without revealing the lines. Top area replays the current clip. The big bottom area flips the card and plays the line. After
@@ -54,7 +56,7 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   two open tabs don't overwrite each other.
 - Browsers can delete `localStorage`; Safari does after about a week away. So a second copy of everyone's progress goes in
   the page's address, `#<place>~<progress>`, which history, open tabs and bookmarks keep. `backup.js` packs it: about
-  1,000 characters for Banquo and Macbeth, 4,000 for all 39 parts. Times are kept only to the day.
+  1,200 characters for Banquo and Macbeth, 4,700 for all 39 parts. Times are kept only to the day.
   - The address changes when the day's cards are done, on the way back to the list, and on leaving the page. Every change
     adds a line to the browser's history, so it doesn't change with each grade. A save made as the tab closes is too late
     for Safari's history (tested on iOS 27.3), so someone who closes the tab mid-session can lose the grades since the last save,
@@ -63,7 +65,8 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
     (`macbeth.me.v1`) marks each person's own links; those are merged quietly. The newest grade wins for each card.
   - A plain link restores nothing. **Share** on the list gives a plain link.
   - Old addresses stay in people's bookmarks: if the layout in `backup.js` changes, give it a new format number and keep
-    reading format 1. Its `?v=` works like the one for `anki.js`; `node --test backup.test.js` prints the new value.
+    reading format 1. Better, add new things after another `~`, as was done for `tally` and `run`: older versions of the
+    app ignore them, so old and new open each other's links. Its `?v=` works like the one for `anki.js`; `node --test backup.test.js` prints the new value.
 
 ## Prose and verse chart
 

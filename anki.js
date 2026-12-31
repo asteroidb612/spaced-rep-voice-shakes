@@ -5,7 +5,7 @@
 // Times are in seconds. Days are whole numbers that change at 4am local time.
 const Anki = (() => {
   const LEARN = [60, 600], RELEARN = [600], AHEAD = 1200;
-  const NEW_PER_DAY = 20, REVIEWS_PER_DAY = 200, MAX_IVL = 36500, LEECH = 8;
+  const NEW_PER_DAY = 20, REVIEWS_PER_DAY = 200, MAX_IVL = 36500, LEECH = 8, RUNS = 10;
   const DAY = 86400, f = Math.fround;   // Anki works in 32-bit floats
   const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
 
@@ -93,8 +93,10 @@ const Anki = (() => {
   }
 
   // deck: {n, cards: {i: card}, today: {day, new, rev}, newPerDay: optional, instead of NEW_PER_DAY,
-  //        tally: {seen, missed, whole}, reviews graded and how many were Again; whole if none came before it}
-  // card: {q: 'learn' | 'daylearn' | 'review', relearn, left, due, ivl, ease, lapses, mod, ok}
+  //        tally: {seen, missed, whole, byRun}, reviews graded and how many were Again; whole if none came before it;
+  //        byRun[n] is [seen, missed] for reviews of cards that had passed n reviews in a row (the last n means or more)}
+  // card: {q: 'learn' | 'daylearn' | 'review', relearn, left, due, ivl, ease, lapses, mod, ok, run}
+  // run counts reviews passed in a row. It only shapes the forecast. Older cards may lack it (see passes).
   // due is a time for 'learn' and a day for the others. A card with no entry is new.
   function counts(deck, day) {
     if (!deck.today || deck.today.day !== day) deck.today = {day, new: 0, rev: 0};
@@ -136,14 +138,18 @@ const Anki = (() => {
   // rating: 0 Again, 1 Hard, 2 Good, 3 Easy. Returns the queue to use next.
   function answer(deck, queue, i, rating, now, rnd = Math.random) {
     const day = dayOf(now), done = counts(deck, day), old = deck.cards[i], max = maxIvl(day);
-    const c = old ? {...old} : {q: 'new', relearn: false, left: LEARN.length, ivl: 0, ease: 2500, lapses: 0};
+    const c = old ? {...old} : {q: 'new', relearn: false, left: LEARN.length, ivl: 0, ease: 2500, lapses: 0, run: 0};
     if (!old && !deck.tally && !Object.keys(deck.cards).length) deck.tally = {seen: 0, missed: 0, whole: true};
     if (c.q === 'new') done.new++;
     else if (c.q !== 'learn') done.rev++;
     let delay = null;
     if (c.q === 'review') {
       const {seen, missed} = deck.tally || {seen: 0, missed: 0};
-      deck.tally = {...deck.tally, seen: seen + 1, missed: missed + (rating === 0)};
+      const run = passes(deck, c), byRun = Array.from((deck.tally || {}).byRun || [], x => [...x]), n = Math.min(run, RUNS - 1);
+      while (byRun.length <= n) byRun.push([0, 0]);
+      byRun[n][0]++; byRun[n][1] += rating === 0;
+      deck.tally = {...deck.tally, seen: seen + 1, missed: missed + (rating === 0), byRun};
+      c.run = rating === 0 ? 0 : run + 1;
       if (rating === 0) {
         c.lapses++;
         if (isLeech(c.lapses)) c.leech = true;
@@ -211,25 +217,27 @@ const Anki = (() => {
     return null;
   }
 
-  // A tally worked out from the cards, for practice from before there was one, or if it was lost.
-  // Cards count their misses. Reviews passed since the last miss are guessed from the card's wait, which
-  // grows by a known amount with each Good. Passes before an earlier miss leave no trace and are left out.
+  // How many reviews in a row a card has passed. If that was not kept (practice from before run, or cards
+  // restored from an old address), it is guessed from the wait, which grows by a known amount with each Good.
   // Easy on a new card gives it the same wait as one pass, so it can be mistaken for one, except on a
   // day with no reviews.
+  function passes(deck, c) {
+    if (c.run !== undefined) return c.run;
+    const {day, rev} = deck.today || {}, justMet = rev === 0 && c.mod && dayOf(c.mod) === day;
+    let passed = 0;
+    if (c.q === 'review' && !justMet) for (let ivl = 1; passed < 20; passed++) {
+      const longer = reviewIntervals({ivl, ease: c.ease, due: 0}, 0, null, () => .5)[1];
+      if (c.ivl < (ivl + longer) / 2) break;   // nearer to this wait than the next one
+      ivl = longer;
+    }
+    return passed;
+  }
+  // A tally worked out from the cards, for practice from before there was one, or if it was lost.
+  // Cards count their misses. Passes before an earlier miss leave no trace and are left out.
   // In simulated practice of up to 15 days this came within about 14 points of the real rate, mostly closer.
   function roughTally(deck) {
     let seen = 0, missed = 0;
-    const {day, rev} = deck.today || {};
-    for (const c of Object.values(deck.cards)) {
-      const justMet = rev === 0 && c.mod && dayOf(c.mod) === day;
-      let passed = 0;
-      if (c.q === 'review' && !justMet) for (let ivl = 1; passed < 20; passed++) {
-        const longer = reviewIntervals({ivl, ease: c.ease, due: 0}, 0, null, () => .5)[1];
-        if (c.ivl < (ivl + longer) / 2) break;   // nearer to this wait than the next one
-        ivl = longer;
-      }
-      seen += passed + c.lapses; missed += c.lapses;
-    }
+    for (const c of Object.values(deck.cards)) { seen += passes(deck, c) + c.lapses; missed += c.lapses; }
     return {seen, missed};
   }
   // What is known of this person's reviews: the tally, if it is whole or covers at least half of the
@@ -238,18 +246,48 @@ const Anki = (() => {
     const tally = deck.tally || {seen: 0, missed: 0}, rough = roughTally(deck);
     return tally.whole || tally.seen >= rough.seen / 2 ? tally : rough;
   }
-  // The share of reviews this person misses. It starts as a guess of 50%, which counts as much as
-  // 20 reviews, so their own results soon outweigh it.
-  function missRate(deck) {
-    const {seen, missed} = pastReviews(deck);
-    return (missed + 10) / (seen + 20);
+  // How this person does on reviews. rate: how likely they are to miss a card's first review after learning
+  // or relearning it. easier: what each pass in a row multiplies that by. These start as guesses, .5 and
+  // .75, and move to the values that best explain their reviews. The guess for rate counts as much as 20
+  // reviews. The guess for easier is held loosely (a standard deviation of .2). In simulated practice,
+  // easier needed about 15 days to be known to within about .1.
+  function habits(deck) {
+    const byRun = (deck.tally || {}).byRun || [], past = pastReviews(deck), {log} = Math;
+    // Reviews from before byRun was kept: only their total is known. That says nothing about easier, so it
+    // only moves rate, going by how many passes the cards show and the guess of .75.
+    const seen = Math.max(0, past.seen - byRun.reduce((sum, x) => sum + x[0], 0));
+    const missed = clamp(past.missed - byRun.reduce((sum, x) => sum + x[1], 0), 0, seen);
+    const reviewed = [];   // reviewed[n]: reviews the cards show that came after n passes in a row
+    if (seen) for (const c of Object.values(deck.cards)) {
+      const run = passes(deck, c);
+      if (c.lapses) reviewed[0] = (reviewed[0] || 0) + c.lapses;
+      for (let n = 0; n < run; n++) reviewed[n] = (reviewed[n] || 0) + 1;
+    }
+    const shown = reviewed.reduce((a, b) => a + b, 0);
+    const usual = shown ? reviewed.reduce((sum, count, n) => sum + count * .75 ** n, 0) / shown : 1;
+    let best = {score: -Infinity};
+    for (let e = 30; e <= 100; e++) {
+      const easier = e / 100;
+      const groups = [...byRun.map(([s, m], n) => [s, m, easier ** n]), [seen, missed, usual]].filter(x => x[0]);
+      for (let r = 1; r <= 95; r++) {
+        const rate = r / 100;
+        let score = 10 * log(rate) + 10 * log(1 - rate) - (easier - .75) ** 2 / (2 * .2 ** 2);
+        for (const [s, m, ease] of groups) score += m * log(rate * ease) + (s - m) * log(1 - rate * ease);
+        if (score > best.score) best = {score, rate, easier};
+      }
+    }
+    return {rate: best.rate, easier: best.easier};
   }
-  // Every day from now to the show, if reviews are missed at this person's rate and then relearned:
+  // Every day from now to the show, if reviews are missed at this person's rate and then relearned.
+  // Cards get easier with each pass in a row, and a miss starts them over:
   // [{day, cards: [card numbers], fresh: how many of them are new}]. The deck is not changed.
   // Which reviews are missed is made up, but by a hash, so the forecast is the same each time it opens.
   function forecast(deck, now) {
-    const trial = structuredClone(deck), days = [], rate = missRate(deck);
-    const grade = (i, day) => (trial.cards[i] || {}).q === 'review' && hash(i, day) / 2**32 < rate ? 0 : 2;
+    const trial = structuredClone(deck), days = [], {rate, easier} = habits(deck);
+    const grade = (i, day) => {
+      const c = trial.cards[i];
+      return c && c.q === 'review' && hash(i, day) / 2**32 < rate * easier ** passes(trial, c) ? 0 : 2;
+    };
     for (let at = now, day = dayOf(at); day < SHOW; at = nextDayAt(at), day = dayOf(at)) {
       let queue = build(trial, at), up;
       const cards = [...queue.main, ...queue.learn.map(e => e.i)].sort((a, b) => a - b);
@@ -272,6 +310,6 @@ const Anki = (() => {
     }
     return deck;
   }
-  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, roughTally, pastReviews, missRate, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
+  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, roughTally, pastReviews, habits, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
 })();
 if (typeof module !== 'undefined') module.exports = Anki;

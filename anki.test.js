@@ -5,7 +5,8 @@ const A = require('./anki.js');
 const NOON = new Date(2026, 11, 26, 12).getTime() / 1000, D = 86400, T = A.dayOf(NOON);
 const deck = (n, cards = {}) => ({n, cards});
 const rev = (due, ivl = 5, more = {}) => ({q: 'review', relearn: false, left: 0, due, ivl, ease: 2500, lapses: 0, mod: 1, ok: true, ...more});
-const fixed = x => () => x;
+const fixed = x => () => x, missRate = d => A.habits(d).rate;
+const near = (x, y, by) => assert.ok(Math.abs(x - y) <= by, `${x} should be within ${by} of ${y}`);
 
 test('index.html loads this version of anki.js', () => {
   const read = name => require('node:fs').readFileSync(require('node:path').join(__dirname, name));
@@ -155,19 +156,30 @@ test('the forecast to the show', () => {
 });
 test('the forecast expects misses, at the rate this person makes them', () => {
   const d = deck(3, {0: rev(T, 1), 1: rev(T, 1)});
-  assert.equal(A.missRate(d), .5);
-  assert.equal(A.missRate({...d, tally: {seen: 20, missed: 2}}), .3);   // 20 reviews count as much as the guess
+  assert.equal(missRate(d), .5);
+  assert.equal(missRate({...d, tally: {seen: 20, missed: 2}}), .3);   // 20 reviews count as much as the guess
   let q = A.build(d, NOON);
   q = A.answer(d, q, 0, 0, NOON, fixed(0));
   q = A.answer(d, q, 0, 2, NOON + 600, fixed(0));   // relearning it is not another review
   q = A.answer(d, q, 1, 2, NOON + 605, fixed(0));
   A.answer(d, q, 2, 0, NOON + 610, fixed(0));       // nor is a new card
-  assert.deepEqual(d.tally, {seen: 2, missed: 1});
+  assert.deepEqual(d.tally, {seen: 2, missed: 1, byRun: [[2, 1]]});
   const total = missed => A.forecast({...deck(211), tally: {seen: 1000, missed}}, NOON).reduce((sum, x) => sum + x.cards.length, 0);
   const totals = [0, 300, 500].map(total);
   console.log(`cards to the show, missing 0%, 30%, 50%: ${totals}`);
   assert.ok(totals[0] < totals[1] && totals[1] < totals[2]);
   assert.deepEqual(A.forecast(deck(211), NOON), A.forecast(deck(211), NOON));
+});
+test('the forecast expects fewer misses of cards passed many times', () => {
+  // Cards due today that come back tomorrow were missed.
+  const missed = ivl => {
+    const cards = Object.fromEntries([...Array(200).keys()].map(i => [i, rev(T, ivl)]));
+    const days = A.forecast({...deck(200, cards), tally: {seen: 100000, missed: 50000}}, NOON);
+    return days[1].cards.length / 200;
+  };
+  const [learned, twice, more] = [1, 8, 50].map(missed);
+  console.log(`missed after 0, 2 and more passes: ${[learned, twice, more]}`);
+  assert.ok(learned > twice && twice > more && more > 0);
 });
 test('without a tally, the miss rate is worked out roughly from the cards', () => {
   assert.deepEqual(A.roughTally(deck(5)), {seen: 0, missed: 0});
@@ -176,8 +188,8 @@ test('without a tally, the miss rate is worked out roughly from the cards', () =
     3: rev(T, 3, {lapses: 2, ease: 2100})})), {seen: 6, missed: 3});
   // The tally takes over at half the reviews the cards show.
   const met = {0: rev(T, 8), 1: rev(T, 8)};   // 4 reviews, none missed
-  assert.equal(A.missRate({...deck(5, met), tally: {seen: 1, missed: 1}}), 10 / 24);
-  assert.equal(A.missRate({...deck(5, met), tally: {seen: 2, missed: 2}}), 12 / 22);
+  near(missRate({...deck(5, met), tally: {seen: 1, missed: 1}}), 10 / 23.5, .02);   // a second pass counts as .75
+  near(missRate({...deck(5, met), tally: {seen: 2, missed: 2}}), 12 / 21.75, .02);
   // Practice at known rates, with some Hard and Easy, then compare.
   for (const n of [46, 211]) for (const days of [5, 10, 15]) for (const rate of [.1, .3, .5, .7]) {
     let real = 0, guess = 0, seen = 0;
@@ -191,25 +203,69 @@ test('without a tally, the miss rate is worked out roughly from the cards', () =
           q = A.answer(d, q, up, review && r < rate ? 0 : rnd() < .15 ? 1 : rnd() < .9 ? 2 : 3, now, rnd); now += 15;
         }
       }
+      for (const c of Object.values(d.cards)) delete c.run;
       const rough = A.roughTally(d);
       real += d.tally.missed / d.tally.seen / 10; guess += rough.missed / rough.seen / 10; seen += rough.seen / 10;
       delete d.tally;
-      assert.equal(A.missRate(d), (rough.missed + 10) / (rough.seen + 20));
+      assert.ok(missRate(d) >= (rough.missed + 10) / (rough.seen + 20) - .02);   // first reviews are the hardest
     }
     console.log(`${n} cards, day ${days}: missed ${Math.round(100 * real)}%, worked out ${Math.round(100 * guess)}% from ${Math.round(seen)} reviews`);
     assert.ok(Math.abs(real - guess) < .15);
+  }
+});
+test('passes in a row are counted, and a miss starts them over', () => {
+  const d = deck(1);
+  let now = NOON;
+  for (const grade of [2, 1, 3, 0, 2]) {                // each on the day the card is due, then relearned if missed
+    if (d.cards[0]) now = NOON + (d.cards[0].due - T) * D;
+    let q = A.build(d, now);
+    q = A.answer(d, q, 0, grade, now, fixed(0));
+    while (d.cards[0].q === 'learn') { now += 600; q = A.answer(d, q, 0, 2, now, fixed(0)); }
+  }
+  assert.deepEqual([d.tally, d.cards[0].run], [{seen: 4, missed: 1, whole: true, byRun: [[2, 0], [1, 0], [1, 1]]}, 1]);
+  const old = deck(1, {0: rev(T, 8)});                  // a card from before the count: guessed from its wait
+  A.answer(old, A.build(old, NOON), 0, 2, NOON, fixed(0));
+  assert.deepEqual([old.tally.byRun, old.cards[0].run], [[[0, 0], [0, 0], [1, 0]], 3]);
+});
+test('how much easier cards get is learned from practice', () => {
+  assert.deepEqual(A.habits(deck(5)), {rate: .5, easier: .75});
+  // Reviews from before the count only move the rate.
+  assert.equal(A.habits({...deck(5, {0: rev(T, 8), 1: rev(T, 8)}), tally: {seen: 500, missed: 100}}).easier, .75);
+  for (const n of [46, 211]) for (const days of [5, 15, 25]) for (const rate of [.3, .5]) for (const easier of [.5, .75, 1]) {
+    let error = 0, rateError = 0, sum = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      let x = seed * 7919 + n;
+      const rnd = () => (x = x * 16807 % 2147483647) / 2147483647, d = deck(n), run = {};
+      for (let day = 0; day < days; day++) {
+        let now = NOON + day * D, q = A.build(d, now), up;
+        while ((up = A.next(q, now)) >= 0) {
+          let grade = rnd() < .15 ? 1 : rnd() < .9 ? 2 : 3;
+          if ((d.cards[up] || {}).q === 'review') {
+            const past = run[up] || 0;
+            if (rnd() < rate * easier ** past) grade = 0;
+            run[up] = grade ? past + 1 : 0;
+          }
+          q = A.answer(d, q, up, grade, now, rnd); now += 15;
+        }
+      }
+      for (const i in run) assert.equal(d.cards[i].run, run[i]);
+      const h = A.habits(d);
+      error += (h.easier - easier) ** 2 / 20; rateError += (h.rate - rate) ** 2 / 20; sum += h.easier / 20;
+    }
+    console.log(`${n} cards, day ${days}, really ${rate} and ${easier}: easier averages ${sum.toFixed(2)}, usually within ${Math.sqrt(error).toFixed(2)}; rate within ${Math.sqrt(rateError).toFixed(2)}`);
+    if (days === 25) assert.ok(Math.sqrt(error) < .2);
   }
 });
 test('Easy on new cards is not taken for passed reviews', () => {
   const meet = d => { let q = A.build(d, NOON), up; while ((up = A.next(q, NOON)) >= 0) q = A.answer(d, q, up, 3, NOON, fixed(.5)); };
   const d = deck(46);
   meet(d);
-  assert.deepEqual([d.tally, A.missRate(d)], [{seen: 0, missed: 0, whole: true}, .5]);
+  assert.deepEqual([d.tally, missRate(d)], [{seen: 0, missed: 0, whole: true}, .5]);
   d.today = {day: T + 1, new: 0, rev: 5};               // still so on later days
-  assert.equal(A.missRate(d), .5);
+  assert.equal(missRate(d), .5);
   const lost = deck(46);
   meet(lost); delete lost.tally;                        // or with no tally, on a day with no reviews
-  assert.equal(A.missRate(lost), .5);
+  assert.equal(missRate(lost), .5);
   const before = deck(46, {0: rev(T, 8)});              // practice from before the tally: it isn't whole
   A.answer(before, A.build(before, NOON), 0, 2, NOON, fixed(.5));
   assert.equal(before.tally.whole, undefined);

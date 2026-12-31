@@ -100,8 +100,8 @@
     </ul>
   </section>
 </main>
-<script src="anki.js?v=3f31ec3a"></script>
-<script src="backup.js?v=d6eef9b7"></script>
+<script src="anki.js?v=d13ef7a0"></script>
+<script src="backup.js?v=d33c18cc"></script>
 <script>
 const $ = id => document.getElementById(id);
 let parts = [], part = null, key = '', deck = null, queue = null, cur = -1, side = 'c', audio = new Audio();
@@ -151,7 +151,7 @@ function catchUp() {
 // to the history. A save as the tab closes comes too late for the history, so the first two matter.
 const ME = 'macbeth.me.v1';   // a random number, to tell this person's links from someone else's
 let backup = '', turn = 0, asking = false;
-const place = () => location.hash.slice(1).split('~')[0], inAddress = () => location.hash.split('~')[1] || '';
+const place = () => location.hash.slice(1).split('~')[0], inAddress = () => location.hash.split('~').slice(1).join('~');
 const addressOf = at => at + (backup && '~' + backup);
 const go = at => { location.hash = addressOf(at); };
 const hasProgress = p => Object.keys(stored(p).cards).length > 0;
@@ -294,9 +294,10 @@ function drawSchedule() {
     cells.push(cell);
   }
   $('days').replaceChildren(...cells);
-  const miss = `about ${Math.round(100 * Anki.missRate(deck))}% of your reviews`;
-  $('basis').textContent = Anki.pastReviews(deck).seen ? `It expects you to miss ${miss}, going by your practice so far.`
-    : `It guesses you’ll miss ${miss}, and adjusts as you practice.`;
+  const {rate, easier} = Anki.habits(deck);
+  const miss = `you’ll miss about ${Math.round(100 * rate)}% of lines you’ve just learned${easier < .98 ? ', and fewer each time you get them right' : ''}`;
+  $('basis').textContent = Anki.pastReviews(deck).seen ? `Going by your practice so far, it expects ${miss}.`
+    : `It guesses ${miss}, and adjusts as you practice.`;
 }
 $('sback').onclick = () => go(cameFrom);
 const btns = () => [...document.querySelectorAll('#bottom [data-g]')];

@@ -1,7 +1,7 @@
 # Macbeth audio flashcards
 
-A single-purpose, audio-only spaced-repetition web app for learning a part in *Macbeth*.
-Banquo and Macbeth are available so far; the other characters will follow after more checking.
+A single-purpose spaced-repetition web app, with audio and text, for learning a part in *Macbeth*.
+The twelve biggest parts are available so far; the other characters will follow after more checking.
 Static site, no build step, hosted on GitHub Pages from `main` (root):
 https://asteroidb612.github.io/spaced-rep-voice-shakes/
 
@@ -16,7 +16,14 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   follows an entrance) has a two-note chime for its cue.
 - A speech of four or more script lines answers with its first two lines and a soft low chime. After a
   part's regular cards, each of those speeches has one more card: the opening and chime are the cue,
-  and its last two lines are the answer.
+  and its last two lines are the answer. Wherever a clip is only the beginning of a speech, the app shows "…":
+  after its words, and on the Show button before the answer. `more` in `parts.json` lists the
+  cards that answer with a beginning, by their place in the list.
+- The cue's words stay on screen in the ↻ box. After Show, the line's words join them below, in the largest type on the
+  screen, so both can be read and replayed for as long as the actor likes. A verse line too long for the screen wraps with an indent. They come from
+  `audio/<part>/text.json` (`{ID: [cue, answer]}`), fetched when a part is opened. Without it the app is audio only.
+- Verse is counted in lines. A prose line over 14 words is cut at the ends of sentences, then, if a sentence is
+  still over 14 words, at colons and semicolons, then at commas, and each piece counts as one line.
 - Progress is shown as **cues** (regular cards known) and **lines** (script lines the known cards
   cover, out of every line in the part). The middles of long speeches have no card, so the lines bar
   can't fill up; that share of it is hatched. In `parts.json`, `cues` is the number of regular cards,
@@ -35,7 +42,7 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   from before there was a tally, the rate is worked out roughly from each card's
   misses and current wait (`roughTally`), until the tally covers half as many reviews. Which reviews are missed is made up, so the daily numbers are
   approximate. Below the calendar, the page says what the forecast assumes and what would change it. Days when every card was finished get a ✓, kept from this version on.
-- The ↻ button replays the cue without revealing the lines. Top area replays the current clip. The big bottom area flips the card and plays the line. After
+- The ↻ box replays the cue without revealing the lines. The area below it replays the current clip, which is the line after Show. The big bottom area flips the card and plays the line. After
   a flip the bottom splits into four grade buttons (Again / Hard / Good / Easy). Grading plays the
   next cue.
 - Card order and scheduling follow Anki 26.11 with its default deck options, in `anki.js`: SM-2 (FSRS
@@ -85,5 +92,5 @@ reused, so saved progress can't move onto other lines. The build stops if a card
 ## Source text
 
 Cue scripts were made with cueballer from a First Folio text with modern spellings taken from
-shakespeareswords.com. They are not committed, though earlier commits in git history contain an
-older Banquo script. Check the licence of that edition before promoting the site more widely.
+shakespeareswords.com. The full scripts are not committed, though earlier commits in git history contain an
+older Banquo script, and `text.json` holds the words of every clip. Check the licence of that edition before promoting the site more widely.

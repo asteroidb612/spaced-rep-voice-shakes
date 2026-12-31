@@ -27,9 +27,16 @@
   #top { flex:1; display:grid; place-items:center; font-size:4rem; color:#7a2e2e55; }
   #top { align-content:center; gap:.4rem; text-align:center; }
   #top b, #top small { color:#7a2e2e; } #top b { font-size:1.3rem; } #top small { font-size:1.05rem; }
+  #top p { margin:0; padding:0 1rem; max-width:34rem; color:#2b1212; font-size:1.45rem; font-weight:600; line-height:1.35; text-align:left; }
+  #practice p span { display:block; } #practice p .verse { padding-left:1.5em; text-indent:-1.5em; }
+  #top:has(p) { font-size:1.75rem; }
+  #top .standing { margin-top:.35rem; color:#7a2e2eb0; font-size:.85rem; font-style:normal; }
+  @media (max-height:700px) { #top p { font-size:1.15rem; line-height:1.3; } #top:has(p) { font-size:1.2rem; gap:.2rem; } #top .standing { margin-top:0; font-size:.8rem; } }
   #top.done { color:#7a2e2e; } #top.done b { font-size:1.6rem; }
   #who span, #who b { display:block; } #who b { font-size:.95rem; white-space:nowrap; }
-  #cue { margin:0 .75rem 1rem; padding:.6rem; border:2px solid #7a2e2e; border-radius:.5rem; background:none; color:#7a2e2e; font-size:2rem; }
+  #cue { display:flex; align-items:center; justify-content:center; gap:.75rem; margin:.25rem .75rem .5rem; padding:.6rem .8rem; border:2px solid #7a2e2e; border-radius:.5rem; background:none; color:#7a2e2e; font-size:1.5rem; }
+  #cue span { flex:none; } #cue p { margin:0; font-size:1.1rem; line-height:1.3; text-align:left; }
+  @media (max-height:700px) { #cue { padding:.35rem .6rem; font-size:1.2rem; } #cue p { font-size:1rem; line-height:1.25; } }
   #bottom { height:40vh; min-height:8rem; display:flex; }
   #bottom button { flex:1; border:0; font-size:2.5rem; color:#fff; border-radius:0; }
   #bottom span, #bottom b, #bottom small { display:block; }
@@ -76,8 +83,8 @@
 <main id="ask" class="hidden"><h1 id="question"></h1><p id="found"></p><p id="hint"></p><button id="yes"></button><button id="no"></button></main>
 <main id="practice" class="hidden">
   <div id="bar"><button id="back" aria-label="Characters">←</button><div id="who"><span id="name"></span><b id="left"></b></div><div id="mine" class="stats"></div></div>
-  <div id="top" aria-label="Replay">🔊</div>
   <button id="cue" aria-label="Replay cue">↻ 🔊</button>
+  <div id="top" aria-label="Replay">🔊</div>
   <div id="bottom">
     <button id="flip"><span aria-hidden="true">▶</span><b>Show</b><small>Hear your line</small></button>
     <button data-g="0" class="hidden"><b>Again</b><small>Missed it</small><small class="next"></small></button>
@@ -233,12 +240,40 @@ const add = (tag, text) => Object.assign(document.createElement(tag), {textConte
 // Part of each wait is random. Roll once per card, so the buttons say what will really happen.
 let rolls = [];
 const sameRolls = () => { let k = 0; return () => rolls[k++ % rolls.length]; };
+// A clip that is only the beginning of a speech is marked "…". p.more lists the cards that answer with one.
+// The cards after the first p.cues are the ends of those speeches, so a beginning is their cue.
+const goesOn = clip => clip === 'l' ? (part.more || []).includes(cur) : cur >= part.cues;
+// The words of each part's clips, {ID: [cue, answer]}, fetched when the part is opened.
+const texts = {};
+async function loadText(p) {
+  try { texts[p.id] ||= await (await fetch(`audio/${p.id}/text.json`, {cache:'no-cache'})).json(); }
+  catch { return; }   // the audio still works without it
+  if (part === p && cur >= 0) drawTop();
+}
+// Each verse line is its own block, so a line too long for the screen wraps with an indent, as in printed scripts.
+// A line over 14 words is prose, which wraps without one.
+function wordsOf(text) {
+  const p = document.createElement('p');
+  p.append(...text.split('\n').map(line => Object.assign(add('span', line), {className: line.split(' ').length > 14 ? 'prose' : 'verse'})));
+  return p;
+}
+// The cue's words stay in their box, above the line's words, which appear only after Show. Each replays its clip.
+let standing = '';
+function drawTop() {
+  const words = (texts[part.id] || {})[idsOf(part)[cur]] || [], shown = (text, clip) => text && text + (goesOn(clip) ? ' …' : '');
+  const cue = shown(words[0], 'c'), line = side === 'l' && shown(words[1], 'l');
+  $('cue').setAttribute('aria-label', 'Replay cue' + (cue ? ': ' + cue : ''));
+  $('cue').replaceChildren(add('span', '↻ 🔊'), ...(cue ? [wordsOf(cue)] : []));
+  $('top').setAttribute('aria-label', (goesOn(side) ? 'Replay. The speech goes on after this.' : 'Replay') + (line ? ' ' + line : ''));
+  $('top').replaceChildren(add('span', side === 'l' && !line && goesOn('l') ? '🔊 …' : '🔊'), ...(line ? [wordsOf(line)] : []),
+    ...(standing ? [Object.assign(add('i', standing), {className: 'standing'})] : []));
+}
 // With the answer: where this card stands, and on each button, what that grade will do.
 function drawStatus() {
   const {kind, days} = Anki.status(deck, cur, now());
   const heard = days > 1 ? `, last heard ${days} days ago` : days === 1 ? ', last heard yesterday' : '';
-  const text = {new: 'First time seeing this', learning: 'Still learning this', missed: 'You missed this earlier', review: 'Review' + heard}[kind];
-  $('top').replaceChildren(add('span', '🔊'), add('b', text));
+  standing = {new: 'First time seeing this', learning: 'Still learning this', missed: 'You missed this earlier', review: 'Review' + heard}[kind];
+  drawTop();
   rolls = Array.from({length: 8}, Math.random);
   Anki.preview(deck, queue, cur, now(), sameRolls).forEach(({more, days}, i) => {
     btns()[i].querySelector('.next').textContent = more ? `${more === 1 ? 'Once' : 'Twice'} more\ntoday`
@@ -311,7 +346,10 @@ function next(autoplay) {
   btns().forEach(b => b.classList.add('hidden')); $('flip').classList.remove('hidden');
   $('cue').classList.toggle('hidden', up < 0);
   if (up < 0) { cur = -1; stop(); $('flip').classList.add('hidden'); drawDone(); return; }
-  cur = up; side = 'c'; $('top').textContent = '🔊';
+  cur = up; side = 'c'; standing = ''; drawTop();
+  if (!texts[part.id]) loadText(part);   // again with each card, in case the connection dropped
+  // Before the answer, the "…" says to speak only the beginning.
+  $('flip').querySelector('small').textContent = goesOn('l') ? 'Hear your line …' : 'Hear your line';
   if (autoplay) play();
 }
 // When each character was last opened.

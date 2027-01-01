@@ -14,7 +14,6 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
 - Each card has a **cue** clip (the end of the previous speech) and a **line** clip (your lines):
   `audio/<part>/<id>c.mp3` and `audio/<part>/<id>l.mp3`. A speech that opens a scene has no
   line before it, so its cue is the act and scene, and any sounds or setting ("Act one, scene two. Alarum within.").
-  Until that is voiced, the words are shown and a two-note chime plays.
 - A speech of four or more script lines answers with its first two lines and a soft low chime. After a
   part's regular cards, each of those speeches has one more card: the opening and chime are the cue,
   and its last two lines are the answer. Wherever a clip is only the beginning of a speech, the app shows "…":

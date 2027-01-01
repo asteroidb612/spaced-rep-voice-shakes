@@ -47,8 +47,8 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   a flip the bottom splits into four grade buttons (Again / Hard / Good / Easy). Grading plays the
   next cue.
 - Card order and scheduling follow Anki 26.11 with its default deck options, in `anki.js`: SM-2 (FSRS
-  is off by default), 20 new cards (15 for Macbeth, set by
-  `newPerDay` in `parts.json`) and 200 reviews a day, learning steps of 1 and 10 minutes, new
+  is off by default), but with fewer new cards a day than Anki's 20: about a tenth of the part, at least 3
+  and at most 13 (`newPerDay` in `parts.json`). 200 reviews a day, learning steps of 1 and 10 minutes, new
   cards mixed in with reviews, and days that start at 4am. Each character is its own deck. There
   are three additions to be ready for tech, February 1, 2027 (`SHOW` in the code). Until then no card waits longer
   than half the days left (or 5 days, once that is more), so each is heard in the last five days, and late starters get more new cards a day if needed to meet them

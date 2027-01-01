@@ -109,6 +109,20 @@ test('cards left matches what is shown, and Again keeps the card in', () => {
   assert.deepEqual([A.left(q), A.next(q, NOON)], [1, 0]);
   assert.equal(A.left(A.build(d, NOON + 5)), 1);   // the same after reopening
 });
+test('checks left today: two for a new card, one for a review or a missed review', () => {
+  const d = deck(2, {0: rev(T)});
+  let q = A.build(d, NOON), at = NOON;
+  const after = (i, grade) => { q = A.answer(d, q, i, grade, at += 5, fixed(0)); return [A.left(q), A.checks(d, q)]; };
+  assert.deepEqual([A.left(q), A.checks(d, q)], [2, 3]);
+  assert.deepEqual(after(0, 0), [2, 3]);   // a missed review still needs one
+  assert.deepEqual(after(1, 0), [2, 3]);   // a missed new card still needs two
+  assert.deepEqual(after(1, 2), [2, 2]);
+  assert.deepEqual(after(1, 0), [2, 3]);   // missed halfway: back to two
+  assert.equal(A.checks(d, A.build(d, at)), 3);   // the same after reopening
+  assert.deepEqual(after(0, 2), [1, 2]);
+  assert.deepEqual(after(1, 2), [1, 1]);
+  assert.deepEqual(after(1, 2), [0, 0]);
+});
 test('where a card stands', () => {
   const d = deck(2, {1: rev(T, 5, {mod: NOON - 3 * D})});
   let q = A.build(d, NOON);

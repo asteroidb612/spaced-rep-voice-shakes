@@ -34,6 +34,8 @@
   @media (max-height:700px) { #top p { font-size:1.15rem; line-height:1.3; } #top:has(p) { font-size:1.2rem; gap:.2rem; } #top .standing { margin-top:0; font-size:.8rem; } }
   #top.done { color:#7a2e2e; } #top.done b { font-size:1.6rem; }
   #who span, #who b { display:block; } #who b { font-size:.95rem; white-space:nowrap; }
+  /* On a phone the count gets its own row, under the name and the bars. */
+  @media (max-width:520px) { #bar { flex-wrap:wrap; row-gap:0; } #who { display:contents; } #left { order:1; flex-basis:100%; text-align:center; } #left:empty { display:none; } }
   #cue { display:flex; align-items:center; justify-content:center; gap:.75rem; margin:.25rem .75rem .5rem; padding:.6rem .8rem; border:2px solid #7a2e2e; border-radius:.5rem; background:none; color:#7a2e2e; font-size:1.5rem; }
   #cue span { flex:none; } #cue p { margin:0; font-size:1.1rem; line-height:1.3; text-align:left; }
   @media (max-height:700px) { #cue { padding:.35rem .6rem; font-size:1.2rem; } #cue p { font-size:1rem; line-height:1.25; } }
@@ -107,7 +109,7 @@
     </ul>
   </section>
 </main>
-<script src="anki.js?v=d13ef7a0"></script>
+<script src="anki.js?v=81ee5fbf"></script>
 <script src="backup.js?v=d33c18cc"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -149,7 +151,7 @@ function catchUp() {
   sync();
   if (cur < 0 || mod() !== before) return next(false);
   drawStats($('mine'), part, deck);
-  $('left').textContent = leftText(Anki.left(queue));
+  $('left').textContent = leftText(deck, queue);
 }
 // --- A second copy of everyone's progress, in the address ---
 // Browsers can delete localStorage (Safari does after about a week away), but history, open tabs and
@@ -235,7 +237,11 @@ function drawStats(box, p, saved) {
   }));
 }
 const cards = n => `${n} card${n === 1 ? '' : 's'}`;
-const leftText = n => n ? `${n} left today` : 'Done for today ✓';
+// The space in the brackets doesn't break, so on a narrow button the checks wrap together.
+function leftText(saved, queue) {
+  const n = Anki.left(queue), checks = Anki.checks(saved, queue);
+  return n ? `${cards(n)} left today (${checks}\u00a0check${checks === 1 ? '' : 's'})` : 'Done for today ✓';
+}
 const add = (tag, text) => Object.assign(document.createElement(tag), {textContent: text});
 // Part of each wait is random. Roll once per card, so the buttons say what will really happen.
 let rolls = [];
@@ -340,7 +346,7 @@ function next(autoplay) {
   drawStats($('mine'), part, deck);
   if (queue.day !== Anki.dayOf(now())) queue = Anki.build(deck, now());
   const up = Anki.next(queue, now());
-  $('left').textContent = up < 0 ? '' : leftText(Anki.left(queue));
+  $('left').textContent = up < 0 ? '' : leftText(deck, queue);
   $('top').classList.toggle('done', up < 0);
   $('top').setAttribute('aria-label', up < 0 ? 'Done for today' : 'Replay');
   btns().forEach(b => b.classList.add('hidden')); $('flip').classList.remove('hidden');
@@ -362,7 +368,7 @@ function order() {
   list.append(...sorted.map(p => list.querySelector(`[data-id="${p.id}"]`).parentElement));
   for (const p of parts) {
     const saved = load(p), button = list.querySelector(`[data-id="${p.id}"]`);
-    button.querySelector('.left').textContent = leftText(Anki.left(Anki.build(saved, now())));
+    button.querySelector('.left').textContent = leftText(saved, Anki.build(saved, now()));
     drawStats(button.querySelector('.stats'), p, saved);
   }
 }

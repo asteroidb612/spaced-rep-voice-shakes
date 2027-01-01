@@ -28,8 +28,9 @@ https://asteroidb612.github.io/spaced-rep-voice-shakes/
   cover, out of every line in the part). The middles of long speeches have no card, so the lines bar
   can't fill up; that share of it is hatched. In `parts.json`, `cues` is the number of regular cards,
   `lines` has a count per card and `total` is the part's real line count.
-- The picker and the practice screen show how many cards are **left today**. As in Anki, a new card counts until it
-  has had its second Good (or an Easy), and a review card until its first. When none are left, the app says "Done for
+- The picker and the practice screen show how many **cards are left today**, and in
+  brackets how many **checks** (Goods) they still need: two for a new card, one for a review or a missed review.
+  As in Anki, a new card counts until it has had its second Good (or an Easy), and a review card until its first. When none are left, the app says "Done for
   today" and how many cards come next, and when.
 - With the answer, the app says where the card stands (first time, still learning, missed earlier, or a review and when
   it was last heard). Each grade button says what it will do: "Once more today" (how many more Goods the card needs

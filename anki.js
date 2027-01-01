@@ -191,6 +191,9 @@ const Anki = (() => {
 
   // Cards still to finish today. Like Anki's counts, a card stays in until it has no more steps today.
   const left = queue => queue.main.length + queue.learn.length;
+  // Goods still needed to finish those cards: two for a new card, one for a review, or the steps to go.
+  const checks = (deck, queue) => [...queue.main, ...queue.learn.map(e => e.i)]
+    .reduce((sum, i) => sum + (deck.cards[i] ? deck.cards[i].left || 1 : LEARN.length), 0);
   // Where a card stands before it is graded. kind: 'new' | 'learning' | 'missed' | 'review'.
   // days: how long ago it was last heard, or null if unknown.
   function status(deck, i, now) {
@@ -310,6 +313,6 @@ const Anki = (() => {
     }
     return deck;
   }
-  return {SHOW, maxIvl, newNeeded, build, next, answer, left, status, preview, upcoming, roughTally, pastReviews, habits, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
+  return {SHOW, maxIvl, newNeeded, build, next, answer, left, checks, status, preview, upcoming, roughTally, pastReviews, habits, forecast, convert, dayOf, nextDayAt, fuzzBounds, fuzz, reviewIntervals, stepDelay, isLeech, mix, LEARN, RELEARN};
 })();
 if (typeof module !== 'undefined') module.exports = Anki;
